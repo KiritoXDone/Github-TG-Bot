@@ -11,7 +11,7 @@
 - `/sub owner/repo` 订阅；个人、群聊、群话题、频道分别管理订阅及事件类型。
 - 私聊中使用 `--to me`、`--to @频道名`、`--to 群ID` 指定通知目标；无需修改 Cloudflare 配置。
 - `/targets` 查看通知目标，`/target add` 连接目标，`/target remove` 停用目标并清理其订阅。
-- 默认推送 Issues、PR、Commits、Releases；可选评论、Review、Actions、Stars、Forks。跳过草稿 Release 和草稿 PR，正式发布 / 转为待审核后正常通知；预发布仍会通知。
+- 默认推送 Issues（含 Issue 评论）、PR、Commits、Releases；可选全部评论、Review、Actions、Stars、Forks。跳过草稿 Release 和草稿 PR，正式发布 / 转为待审核后正常通知；预发布仍会通知。
 - GitHub HMAC-SHA256 签名校验、Telegram Webhook Secret、用户及聊天白名单。
 - D1 原子写入事件与消息队列，防止重复 Webhook 导致重复入队。
 - Issue／PR 的 `labeled` / `unlabeled` 不推送。Issue、PR、评论和 Review 的编辑按完整内容去重，更新时间、操作人、标签、反应数变化不会重复推送；PR 同步单独比较 head SHA。真实修改（包括改回旧内容）、新提交、关闭／重开等状态变化仍正常通知；同一对象的创建事件即使使用不同投递 ID 也只通知一次。
@@ -150,9 +150,9 @@ npm run telegram:setup
 | SSL verification | 保持启用 |
 | Active | 启用 |
 
-选择需要的事件。默认四类通知需要勾选 **Issues、Pull requests、Pushes、Releases**。GitHub 首次 `ping` 应收到 `200` 和 `pong`。
+选择需要的 Webhook 事件。默认通知需要勾选 **Issues、Issue comments、Pull requests、Pushes、Releases**。已有 Webhook 也需勾选 **Issue comments** 才会转发新收到的 Issue 评论。GitHub 首次 `ping` 应收到 `200` 和 `pong`。[GitHub 评论事件说明](https://docs.github.com/en/webhooks/webhook-events-and-payloads#issue_comment)
 
-一次完整验证：发送 `/sub owner/repo` → 配置 Webhook → 在仓库创建一个真实 Issue → 确认 Telegram 收到消息 → `/status` 检查结果。
+发送 `/sub owner/repo` 并配置 Webhook 后，可以创建一个 Issue，再评论并关闭。Telegram 应分别收到创建、评论和关闭通知，可用 `/status` 检查投递结果。
 
 ## 命令与事件
 
@@ -185,11 +185,11 @@ npm run telegram:setup
 
 | 类型 | GitHub Webhook 事件 | 行为 |
 | --- | --- | --- |
-| `issues` | `issues` | 🐛 Issue；✅ 完成、🚫 不计划处理、🔴 其他关闭、🔄 重开 |
+| `issues` | `issues`、Issue 上的 `issue_comment` | 🐛 Issue、💬 Issue 评论、✅ 完成、🚫 不计划处理、🔴 其他关闭、🔄 重开 |
 | `pr` | `pull_request` | 🔌 创建、🔄 同步、🔀 合并、🚫 未合并关闭；草稿不推送 |
 | `commits` | `push` | 🔨 提交摘要与作者、🌱 新分支、🏷️ 标签、⚠️ 强推、🗑️ 删除分支/标签 |
 | `release` | `release` | 🚀 发布、🧪 预发布、✏️ 编辑、🗑️ 删除、📥 撤回发布；草稿不推送 |
-| `comments` | `issue_comment`、`commit_comment`、`pull_request_review_comment` | 💬 评论、✏️ 编辑、🗑️ 删除 |
+| `comments` | `issue_comment`、`commit_comment`、`pull_request_review_comment` | 💬 Issue、PR 和 Commit 的评论、✏️ 编辑、🗑️ 删除 |
 | `reviews` | `pull_request_review` | 🔍 审查、✅ 批准、🛠️ 请求修改、💬 意见、🚫 撤销审查 |
 | `actions` | `workflow_run` | 仅 completed：✅ 成功、❌ 失败、⏱️ 超时、⏹️ 取消、⏭️ 跳过、⚠️ 需处理 |
 | `stars` | `star` | ⭐ Star、⭐➖ 取消 Star |
@@ -198,6 +198,8 @@ npm run telegram:setup
 `commits` 按一次 Push 汇总所有收到的提交，不限制为前几条；超出消息长度时自动分成带页码的多条消息，哈希和链接保持完整。每个提交展示第一行摘要（最多 180 字符）和作者（最多 80 字符），不使用推送者替代提交作者。不同 Push 分别处理，不按分钟聚合。GitHub 自身的 Push Webhook 最多包含 2048 个提交；本实现展示 Webhook 中实际包含的全部条目，不通过 GitHub API 补取超出部分。[GitHub Push 负载说明](https://docs.github.com/en/webhooks/webhook-events-and-payloads#push)
 
 订阅按事件分类过滤。Issue／PR 标签增删、没有内容变化的编辑和没有新 head SHA 的 PR 同步会进一步跳过。草稿和重复的 Release 发布动作也会跳过：新版本只接受 `published`，已发布版本的真实编辑等仍分别通知。未支持的 Webhook 事件返回 200 并忽略。
+
+关闭、重开或修改关闭原因时，GitHub 还可能发送 `issues.status_changed`。这些操作以 `closed` 或 `reopened` 投递为准；单独的状态更新仍会推送。同一聊天或话题同时订阅 `issues` 和 `comments` 时，同一条 Issue 评论只发一次。关闭时附带的评论会单独推送。[GitHub Issue 状态事件说明](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/issue-status-webhooks-and-workflows#status-changes-that-close-or-reopen-an-issue)
 
 ## 投递行为和限制
 

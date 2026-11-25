@@ -217,6 +217,8 @@ export function formatEvent(event, p) {
     }
     case 'issues':
       if (!p.issue) return null;
+      // GitHub also sends closed/reopened for these status changes, in either order.
+      if (p.action === 'status_changed' && (p.changes?.state || p.changes?.state_reason)) return null;
       category = 'issues';
       title = linkedTitle(activity(p.action, 'issue'), issueLabel(p.issue), p.issue.html_url);
       body = p.issue.body;

@@ -36,6 +36,7 @@ const HELP = `GitHub → Telegram
 /sub KiritoXDone/Miaopu --to me
 /sub KiritoXDone/Miaopu release --to @your_channel
 默认：issues,pr,commits,release
+issues 包含 Issue 评论。
 可选：${EVENTS.join(',')}，all 表示全部。
 目标仓库仍需配置 GitHub Webhook。`;
 

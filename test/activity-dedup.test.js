@@ -191,6 +191,59 @@ test('lifecycle actions stay visible even when content is unchanged', async () =
   assert.equal(sent.length, 24);
 });
 
+test('issue lifecycle changes send one notice in either webhook order', async () => {
+  const completed = { ...issue, state: 'closed', state_reason: 'completed' };
+  const done = { name: 'Done', category: 'completed' };
+  const inProgress = { name: 'In progress', category: 'started' };
+  await send('issues', { action: 'status_changed', issue: completed, status: done,
+    changes: { status: { from: inProgress }, state: { from: 'open' }, state_reason: { from: null } } });
+  assert.equal(sent.length, 0);
+  await send('issues', { action: 'closed', issue: completed });
+  assert.equal(sent.length, 2);
+  assert.ok(sent.every(message => message.text.startsWith('✅ *Closed issue*')));
+
+  const notPlanned = { ...completed, state_reason: 'not_planned' };
+  await send('issues', { action: 'closed', issue: notPlanned });
+  await send('issues', { action: 'status_changed', issue: notPlanned, status: { name: 'Not planned', category: 'not_planned' },
+    changes: { status: { from: done }, state_reason: { from: 'completed' } } });
+  assert.equal(sent.length, 4);
+  assert.ok(sent.slice(2).every(message => message.text.startsWith('🚫 *Closed issue*')));
+
+  await send('issues', { action: 'reopened', issue });
+  await send('issues', { action: 'status_changed', issue, status: inProgress,
+    changes: { status: { from: { name: 'Not planned' } }, state: { from: 'closed' }, state_reason: { from: 'not_planned' } } });
+  assert.equal(sent.length, 6);
+  assert.ok(sent.slice(4).every(message => message.text.startsWith('🔄 *Reopened issue*')));
+
+  await send('issues', { action: 'status_changed', issue, status: inProgress,
+    changes: { status: { from: { name: 'Todo', category: 'unstarted' } } } });
+  assert.equal(sent.length, 8);
+  assert.ok(sent.slice(6).every(message => message.text.startsWith('🐛 *Issue updated*')));
+});
+
+test('a closing comment reaches issue and comment subscriptions once per destination', async () => {
+  await db.prepare('UPDATE subscriptions SET events = ? WHERE chat_id = ?')
+    .bind('["issues","pr","commits","release"]', '123').run();
+  await db.prepare('INSERT INTO subscriptions (repo, chat_id, thread_id, events) VALUES (?, ?, ?, ?)')
+    .bind(repo, '-10099', 8, '["comments"]').run();
+  const closed = { ...issue, state: 'closed', state_reason: 'completed' };
+  const comment = { id: 99, body: 'Fixed in the next release', html_url: `https://github.com/${repo}/issues/7#issuecomment-99` };
+  await send('issue_comment', { action: 'created', issue: closed, comment });
+  await send('issue_comment', { action: 'created', issue: closed, comment });
+  await send('issues', { action: 'closed', issue: closed });
+
+  const targets = messages => messages.map(message => `${message.chat_id}:${message.message_thread_id ?? 0}`).sort();
+  const comments = sent.filter(message => message.text.includes('*New comment on*'));
+  assert.deepEqual(targets(comments), ['-10099:7', '-10099:8', '123:0']);
+  assert.ok(comments.every(message => message.text.includes(comment.html_url) && message.text.endsWith(comment.body)));
+  assert.deepEqual(targets(sent.filter(message => message.text.includes('*Closed issue*'))), ['-10099:7', '123:0']);
+
+  await send('issue_comment', { action: 'created', issue: { ...issue, pull_request: {} }, comment: { ...comment, id: 100 } });
+  await send('commit_comment', { action: 'created', comment: { ...comment, id: 101 } });
+  await send('pull_request_review_comment', { action: 'created', comment: { ...comment, id: 102 } });
+  assert.deepEqual(targets(sent.slice(5)), ['-10099:7', '-10099:7', '-10099:7', '-10099:8', '-10099:8', '-10099:8']);
+});
+
 test('concurrent duplicates with distinct delivery IDs claim one edit for every destination', async () => {
   await send('issues', { action: 'opened', issue });
   const payload = { action: 'edited', issue: { ...issue, title: 'Changed title', updated_at: timestamp(1) } };

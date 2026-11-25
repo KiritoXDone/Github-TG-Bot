@@ -170,6 +170,8 @@ by [@{操作人}]({操作人主页})
 
 其他动作使用通用动作表。关闭时标题为 `Closed issue`：`completed` 使用 ✅，`not_planned` 使用 🚫，其他关闭原因使用 🔴。标题最多 250 字符，正文最多 1200 字符，并受消息总长度限制。
 
+关闭、重开或修改关闭原因附带的 `status_changed` 由相应的 `closed` 或 `reopened` 投递覆盖。单独变更状态时仍显示 `Issue updated`。
+
 ### 3.3 Pull Request
 
 ```markdown
@@ -235,6 +237,8 @@ Emoji 优先级：删除 🗑️ → 编辑 ✏️ → 撤回 📥 → 预发布
 ### 3.5 评论
 
 支持 `issue_comment`、`commit_comment`、`pull_request_review_comment`。
+
+Issue 评论会发给 `issues` 或 `comments` 的订阅目标，同时订阅两类时同一目标只收到一次。关闭时附带的评论仍显示为独立的评论通知。
 
 ```markdown
 💬 *New comment on* [{repo}#{编号} {Issue或PR标题}]({评论链接})
@@ -462,6 +466,7 @@ GitHub → Telegram
 /sub KiritoXDone/Miaopu --to me
 /sub KiritoXDone/Miaopu release --to @your_channel
 默认：issues,pr,commits,release
+issues 包含 Issue 评论。
 可选：issues,pr,commits,release,comments,reviews,actions,stars,forks，all 表示全部。
 目标仓库仍需配置 GitHub Webhook。
 ```

@@ -50,6 +50,8 @@ export default {
             draft: payload.release?.draft === true, eligible: notification !== null });
         }
         if (notification) {
+          // GitHub uses issue_comment for both issue and pull request conversations.
+          const issueComment = event === 'issue_comment' && payload.issue && !payload.issue.pull_request;
           const id = `gh:${delivery}`;
           const token = crypto.randomUUID();
           const chats = ids(env.ALLOWED_CHAT_IDS).length ? ids(env.ALLOWED_CHAT_IDS) : ids(env.ALLOWED_USER_IDS);
@@ -77,12 +79,13 @@ export default {
             FROM subscriptions s CROSS JOIN json_each(?) page
             LEFT JOIN destinations d ON d.chat_id = s.chat_id WHERE s.repo = ?
               AND (d.enabled = 1 OR (d.chat_id IS NULL AND s.chat_id IN (SELECT value FROM json_each(?))))
-              AND EXISTS (SELECT 1 FROM json_each(s.events) WHERE value = ?)
+              AND EXISTS (SELECT 1 FROM json_each(s.events) WHERE value IN (?, ?))
               AND EXISTS (SELECT 1 FROM receipts WHERE id = ? AND token = ?)
               AND (? IS NULL OR EXISTS (SELECT 1 FROM receipts WHERE id = ? AND token = ?))
               AND (? IS NULL OR EXISTS (SELECT 1 FROM release_states WHERE repo = ? AND release_id = ? AND claim_token = ?))
               AND (? IS NULL OR EXISTS (SELECT 1 FROM activity_states WHERE repo = ? AND object_key = ? AND claim_token = ?))`)
-            .bind(id, notification.parse_mode, now, now, id, JSON.stringify(notification.messages), notification.repo, JSON.stringify(chats), notification.category,
+            .bind(id, notification.parse_mode, now, now, id, JSON.stringify(notification.messages), notification.repo, JSON.stringify(chats),
+              notification.category, issueComment ? 'issues' : null,
               id, token, occurrence, occurrence, token, edit, notification.repo, edit, token,
               activityEdit, notification.repo, activityEdit, token));
           const results = await env.DB.batch(statements);
