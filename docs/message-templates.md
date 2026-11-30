@@ -170,7 +170,7 @@ by [@{操作人}]({操作人主页})
 
 其他动作使用通用动作表。关闭时标题为 `Closed issue`：`completed` 使用 ✅，`not_planned` 使用 🚫，其他关闭原因使用 🔴。标题最多 250 字符，正文最多 1200 字符，并受消息总长度限制。
 
-关闭、重开或修改关闭原因附带的 `status_changed` 由相应的 `closed` 或 `reopened` 投递覆盖。单独变更状态时仍显示 `Issue updated`。
+创建时附带的初始状态变更（原状态为 `null`，且创建和更新时间相同）由 `opened` 投递覆盖。关闭、重开或修改关闭原因附带的 `status_changed` 由相应的 `closed` 或 `reopened` 投递覆盖。单独变更状态时仍显示 `Issue updated`。
 
 ### 3.3 Pull Request
 

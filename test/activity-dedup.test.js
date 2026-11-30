@@ -191,6 +191,34 @@ test('lifecycle actions stay visible even when content is unchanged', async () =
   assert.equal(sent.length, 24);
 });
 
+test('issue creation sends one notice per destination in either webhook order', async () => {
+  const backlog = { id: 2, name: 'Backlog', category: 'backlog' };
+  const todo = { id: 3, name: 'Todo', category: 'planned' };
+  for (const [id, status, firstAction] of [[1, backlog, 'status_changed'], [2, todo, 'opened']]) {
+    const created = { ...issue, id, number: id, created_at: issue.updated_at, status };
+    const opened = { action: 'opened', issue: created };
+    const initialStatus = { action: 'status_changed', issue: created, status, changes: { status: { from: null } } };
+    const before = sent.length;
+    const deliveries = firstAction === 'opened' ? [opened, initialStatus] : [initialStatus, opened];
+    for (const payload of deliveries) await send('issues', payload);
+    const notices = sent.slice(before);
+    assert.deepEqual(notices.map(message => message.chat_id).sort(), ['-10099', '123']);
+    assert.ok(notices.every(message => message.text.startsWith('🐛 *New issue*')));
+  }
+});
+
+test('issue status updates still notify when the timestamps or previous status indicate a separate change', async () => {
+  const backlog = { id: 2, name: 'Backlog', category: 'backlog' };
+  const todo = { id: 3, name: 'Todo', category: 'planned' };
+  const statusChange = { action: 'status_changed', status: todo, changes: { status: { from: null } } };
+  await send('issues', { ...statusChange, issue: { ...issue, created_at: timestamp(0), updated_at: timestamp(1) } });
+  await send('issues', { ...statusChange, issue: { ...issue, id: 2 } });
+  await send('issues', { ...statusChange, issue: { ...issue, id: 3, created_at: issue.updated_at },
+    changes: { status: { from: backlog } } });
+  assert.equal(sent.length, 6);
+  assert.ok(sent.every(message => message.text.startsWith('🐛 *Issue updated*')));
+});
+
 test('issue lifecycle changes send one notice in either webhook order', async () => {
   const completed = { ...issue, state: 'closed', state_reason: 'completed' };
   const done = { name: 'Done', category: 'completed' };

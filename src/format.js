@@ -217,8 +217,14 @@ export function formatEvent(event, p) {
     }
     case 'issues':
       if (!p.issue) return null;
-      // GitHub also sends closed/reopened for these status changes, in either order.
-      if (p.action === 'status_changed' && (p.changes?.state || p.changes?.state_reason)) return null;
+      if (p.action === 'status_changed') {
+        const { created_at, updated_at } = p.issue;
+        // Existing issues can get a first status too. Only skip it for a freshly created issue.
+        const initialStatus = p.changes?.status?.from === null && created_at === updated_at
+          && typeof created_at === 'string' && Number.isFinite(Date.parse(created_at));
+        // GitHub reports these changes separately via opened, closed or reopened.
+        if (initialStatus || p.changes?.state || p.changes?.state_reason) return null;
+      }
       category = 'issues';
       title = linkedTitle(activity(p.action, 'issue'), issueLabel(p.issue), p.issue.html_url);
       body = p.issue.body;
