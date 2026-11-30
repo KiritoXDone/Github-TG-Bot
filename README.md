@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/KiritoXDone/Github-TG-Bot/actions/workflows/ci.yml/badge.svg)](https://github.com/KiritoXDone/Github-TG-Bot/actions/workflows/ci.yml)
 
-运行在 **Cloudflare Workers + D1** 上的 GitHub → Telegram 通知机器人。订阅自己拥有或参与协作的仓库，在 Telegram 接收 Issue、PR、Commit、Release 等动态。支持公开和私有仓库，无需 VPS、Docker、MongoDB 或 GitHub Token。
+运行在 **Cloudflare Workers + D1** 上的 GitHub → Telegram 通知机器人。订阅自己拥有或参与协作的仓库，在 Telegram 接收 Issue、PR、Commit、Release 等动态。支持公开和私有仓库，无需 VPS、Docker 或 MongoDB。仅接收通知无需 GitHub 凭据。
 
 这是一个独立的 Workers 实现。GitHub 通过 Webhook 推送事件；Telegram 命令通过 Telegram Webhook 接收，没有常驻进程或 API 轮询。
 
@@ -22,7 +22,8 @@
 - 通知使用 GitHubBot 风格的 MarkdownV2 排版：首行是事件和对象链接，作者另起一行；Push 用提交数量链接到 Compare，每条提交显示短哈希、摘要和作者，作者可点击跳转 GitHub 主页（需事件提供关联账号）。Release、Issue、PR、评论、Review 正文渲染 Markdown 的标题、粗斜体、删除线、列表、引用、链接和代码，截断时保留完整格式和链接。
 - GitHub `<details><summary>…</summary>…</details>` 转为 Telegram 可展开引用块，summary 显示为粗体标题，内部正文继续解析 Markdown；带 `open` 时保持展开，嵌套折叠内容展平。
 - 正文支持 HTML 与 Markdown 混写：粗斜体、下划线、删除线、剧透、标题、段落、链接、列表、任务列表、引用和代码转为 Telegram 格式；HTML 表格转文字行，图片转说明链接。未知排版标签保留内部文字，注释、脚本、样式及隐藏内容省略。完整映射见 [文本模板](docs/message-templates.md#html-正文转换)。
-- Release 标题与版本号合并为一个链接；各类状态使用简洁英文描述，如 `New release`、`Merged pull request`、`Workflow succeeded`。Issue、PR、评论、Push 参考公开样例，其余事件沿用同一风格；当前不支持回复通知向 GitHub 发布评论。
+- Release 标题与版本号合并为一个链接；各类状态使用简洁英文描述，如 `New release`、`Merged pull request`、`Workflow succeeded`。Issue、PR、评论、Push 参考公开样例，其余事件沿用同一风格。
+- 可通过 [GitHub App](#可选在-telegram-回复-issue-和-pr) 把 Telegram 里的文字回复发布到对应的 Issue 或 PR。
 - 完整文案与通知格式见 [当前消息文本模板](docs/message-templates.md)。
 - `/status` 检查投递状态，`/retry` 重试失败消息。
 - 使用 Marked 解析 GitHub Markdown、htmlparser2 解析 HTML；测试先打包 Worker，再使用真实 workerd 和 D1 本地模拟器，Telegram 出站请求由测试拦截。
@@ -201,6 +202,30 @@ npm run telegram:setup
 
 关闭、重开或修改关闭原因时，GitHub 还可能发送 `issues.status_changed`。这些操作以 `closed` 或 `reopened` 投递为准；单独的状态更新仍会推送。同一聊天或话题同时订阅 `issues` 和 `comments` 时，同一条 Issue 评论只发一次。关闭时附带的评论会单独推送。[GitHub Issue 状态事件说明](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/issue-status-webhooks-and-workflows#status-changes-that-close-or-reopen-an-issue)
 
+## 可选：在 Telegram 回复 Issue 和 PR
+
+在 GitHub 的 **Settings → Developer settings → GitHub Apps** 创建 App，**Homepage URL** 可以填 Worker 地址。仓库权限为 **Issues** 和 **Pull requests** 启用 **Read and write**。如果继续用原来的仓库 Webhook 接收通知，创建 App 时可取消勾选 **Webhook Active**。把 App 安装到允许回写的仓库，然后记录 **App ID**，并生成一个 PEM 私钥。[创建 GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) · [生成私钥](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps#generating-private-keys)
+
+部署新版本时先应用 D1 迁移。将 App ID 和 PEM 配置为 Worker Secrets。
+
+```bash
+npm run db:remote
+npm run deploy
+npx wrangler secret put GITHUB_APP_ID
+npx wrangler secret put GITHUB_APP_PRIVATE_KEY < /path/to/github-app.private-key.pem
+```
+
+在 Worker Secrets 中可以设置以下名单，多个数字 ID 以逗号分隔。设置任意一项后，满足其中一项就有回写权限。两项都未设置时，使用 `ALLOWED_USER_IDS`。管理 Bot 的命令仍由 `ALLOWED_USER_IDS` 授权。
+
+| 配置 | 回写权限 |
+| --- | --- |
+| `GITHUB_REPLY_CHAT_IDS` | 指定 Telegram 群 ID（负数）。群内成员可以回复该群及其话题中的通知。 |
+| `GITHUB_REPLY_USER_IDS` | 指定 Telegram 用户 ID。指定用户可以在已订阅的聊天中回复通知。 |
+
+获得回写权限并已设置 Telegram 用户名的用户，可以直接对 Bot 的 Issue、PR 或普通评论通知使用「回复」。GitHub 会以 `App名称[bot]` 发布一条普通讨论评论，评论开头会标注回复者的 `tg@username`。Bot 会将发布成功的评论链接发回原聊天或话题，并过滤该评论对应的 `issue_comment.created` Webhook。其他评论事件按订阅设置推送。回复目标自通知发送起保留 30 天，升级前生成的通知缺少回复映射。
+
+如果 GitHub 限流，Worker 会延后重试。提交后如果 GitHub 没有明确返回结果，Bot 会提示先检查 GitHub，避免自动重发同一条评论。
+
 ## 投递行为和限制
 
 - 先在 D1 事务中记录投递 ID、全部分页及收件目标，再返回 200。重复 GitHub delivery ID、Telegram update ID 在 **30 天**内不会重复入队；重放旧事件不会追加后来新订阅的收件人。
@@ -226,7 +251,7 @@ npm run db:local
 npm run dev
 ```
 
-`npm test` 使用 workerd 的真实 Worker 环境和 D1 SQL，覆盖个人/群聊/频道隔离、频道发布权限、目标停用、旧订阅兼容、签名/权限拒绝、并发重复投递、429 重试及永久失败恢复等。测试会拦截所有 Telegram 出站请求，不使用真实 Bot Token。
+`npm test` 使用 workerd 的真实 Worker 环境和 D1 SQL，覆盖个人/群聊/频道隔离、频道发布权限、目标停用、旧订阅兼容、签名/权限拒绝、并发重复投递、429 重试、永久失败恢复及 GitHub App 评论回写。测试会拦截 Telegram 和 GitHub 出站请求，使用本地生成的 App 测试私钥。
 
 `npm run check` 还会执行 Wrangler 部署 dry-run，不上传 Worker。GitHub Actions 在 push/PR 时运行同样的检查。
 

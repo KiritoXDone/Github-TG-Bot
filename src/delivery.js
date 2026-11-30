@@ -57,7 +57,9 @@ async function deliver(env, id, now) {
     });
     const result = await response.json().catch(() => ({}));
     if (response.ok && result.ok === true) {
-      await finish(env.DB, id, token, 'sent', now, null);
+      const messageId = result.result?.message_id;
+      const replyTarget = row.issue_number && Number.isSafeInteger(messageId) && messageId > 0 ? messageId : null;
+      await finish(env.DB, id, token, 'sent', now, null, replyTarget);
       return true;
     }
     const code = Number(result.error_code) || response.status;
@@ -77,9 +79,10 @@ async function deliver(env, id, now) {
   return false;
 }
 
-async function finish(db, id, token, status, now, error) {
+async function finish(db, id, token, status, now, error, messageId = null) {
   await db.prepare(`UPDATE outbox SET status = ?, finished_at = ?, last_error = ?,
     text = CASE WHEN ? = 'failed' THEN text ELSE '' END,
-    lease_until = 0, lease_token = NULL WHERE id = ? AND lease_token = ? AND status = 'pending'`)
-    .bind(status, now, error, status, id, token).run();
+    telegram_message_id = ?, lease_until = 0, lease_token = NULL
+    WHERE id = ? AND lease_token = ? AND status = 'pending'`)
+    .bind(status, now, error, status, messageId, id, token).run();
 }

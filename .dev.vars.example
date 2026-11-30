@@ -5,5 +5,11 @@ ALLOWED_USER_IDS="123456789"
 # Optional legacy destinations. New groups/channels can be connected with /target add or /sub --to.
 ALLOWED_CHAT_IDS=""
 BOT_USERNAME="your_bot_username"
+# Optional GitHub App credentials for posting Telegram replies as GitHub comments.
+# GITHUB_APP_ID="123456"
+# GITHUB_APP_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----"
+# Optional reply permissions. Comma-separated numeric group IDs or user IDs.
+# GITHUB_REPLY_CHAT_IDS="-1001234567890"
+# GITHUB_REPLY_USER_IDS="123456789"
 # Only used by the local setup script, not by the Worker.
 WORKER_URL="https://github-tg-bot.YOUR-SUBDOMAIN.workers.dev"

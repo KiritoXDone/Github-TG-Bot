@@ -21,6 +21,13 @@ export function allowedUser(env, userId) {
   return ids(env.ALLOWED_USER_IDS).includes(String(userId));
 }
 
+export function allowedGitHubReply(env, userId, chatId) {
+  const { GITHUB_REPLY_USER_IDS: users, GITHUB_REPLY_CHAT_IDS: chats } = env;
+  if (users === undefined && chats === undefined) return allowedUser(env, userId);
+  const chat = String(chatId);
+  return ids(users).includes(String(userId)) || (chat.startsWith('-') && ids(chats).includes(chat));
+}
+
 async function hmacKey(secret, usages) {
   return crypto.subtle.importKey('raw', encoder.encode(secret),
     { name: 'HMAC', hash: 'SHA-256' }, false, usages);

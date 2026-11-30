@@ -1,4 +1,5 @@
 import { DEFAULT_EVENTS, EVENTS, clip, repoName } from './format.js';
+import { queueGitHubReply } from './replies.js';
 import { allowedUser, HttpError } from './security.js';
 import { receiptStatements } from './storage.js';
 import { parseOptions, registerTarget, replyDestination, requireConnected, resolveTarget, targetLabel, TargetError, threadFor } from './targets.js';
@@ -50,14 +51,15 @@ export async function handleTelegram(env, update, now) {
   if (!Number.isSafeInteger(update.update_id) || update.update_id < 0) throw new HttpError(400, 'Invalid update ID');
   const msg = update.message;
   // Channel posts and anonymous admins lack a verified actor. Manage channels from private chat.
-  if (!msg || msg.from?.is_bot || msg.sender_chat || !allowedUser(env, msg.from?.id) ||
+  if (!msg || msg.from?.is_bot || msg.sender_chat || !Number.isSafeInteger(msg.from?.id) || msg.from.id <= 0 ||
       !Number.isSafeInteger(msg.chat?.id) || typeof msg.text !== 'string' ||
       !['private', 'group', 'supergroup'].includes(msg.chat.type)) return;
   if (msg.chat.type === 'private' && msg.chat.id !== msg.from.id) return;
   if (!Number.isSafeInteger(msg.message_thread_id ?? 0) || (msg.message_thread_id ?? 0) < 0) throw new HttpError(400, 'Invalid thread ID');
   const parts = msg.text.trim().split(/\s+/);
   const match = /^\/([a-z]+)(?:@([a-z0-9_]+))?$/i.exec(parts.shift());
-  if (!match || (match[2] && match[2].toLowerCase() !== env.BOT_USERNAME.toLowerCase())) return;
+  if (!match) return queueGitHubReply(env, msg, now);
+  if (!allowedUser(env, msg.from.id) || (match[2] && match[2].toLowerCase() !== env.BOT_USERNAME.toLowerCase())) return;
   const command = match[1].toLowerCase();
   const id = `tg:${update.update_id}`;
   if (await env.DB.prepare('SELECT id FROM receipts WHERE id = ?').bind(id).first()) return;
