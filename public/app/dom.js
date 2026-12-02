@@ -8,8 +8,19 @@ export function element(tag, attributes, ...children) {
   return node;
 }
 
-export function button(text, onClick, className = 'button') {
-  const control = element('button', { type: 'button', class: className }, text);
+export function icon(name) {
+  const namespace = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(namespace, 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const shape = document.createElementNS(namespace, 'use');
+  shape.setAttribute('href', `/app/icons.svg#${name}`);
+  svg.append(shape);
+  return svg;
+}
+
+export function button(text, onClick, className = 'button', leadingIcon) {
+  const control = element('button', { type: 'button', class: className }, leadingIcon, text);
   control.addEventListener('click', onClick);
   return control;
 }

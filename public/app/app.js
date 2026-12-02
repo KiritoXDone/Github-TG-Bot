@@ -1,6 +1,6 @@
 import { button, element as el } from './dom.js';
 import { manageTarget, subscriptionForm, targetForm } from './forms.js';
-import { showPolicy, showSubscriptions, showTargets } from './views.js';
+import { heading, showPolicy, showSubscriptions, showTargets } from './views.js';
 
 const app = window.Telegram?.WebApp;
 const nav = document.querySelector('.tabs');
@@ -44,6 +44,7 @@ async function request(body) {
 
 function openSubscriptions(targetId) {
   selected = targetId;
+  if (view !== 'subscriptions') window.scrollTo(0, 0);
   view = 'subscriptions';
   render();
 }
@@ -87,15 +88,15 @@ function loading(value) {
 }
 function showFailure(message, retry) {
   nav.hidden = true;
-  const action = retry ? button('重新加载', load, 'button outline') : null;
-  content.replaceChildren(el('div', { class: 'empty' }, el('p', null, message), action));
+  const action = retry ? button('重新加载', load, 'button tonal') : null;
+  content.replaceChildren(heading('Bot 设置'), el('div', { class: 'empty' }, el('p', null, message), action));
 }
 
 async function load() {
   if (busy) return;
   notify();
   loading(true);
-  content.replaceChildren(el('p', { class: 'empty', role: 'status' }, '正在读取设置…'));
+  content.replaceChildren(heading('Bot 设置'), el('p', { class: 'empty', role: 'status' }, '正在读取设置…'));
   try {
     snapshot = await request();
     render();
@@ -133,6 +134,7 @@ nav.addEventListener('click', event => {
   view = tab.dataset.view;
   notify();
   render();
+  window.scrollTo(0, 0);
 });
 syncTheme();
 app?.onEvent('themeChanged', syncTheme);
