@@ -1,5 +1,6 @@
 import { createGitHubComment, getRepositoryAuthorization, githubAppConfigured } from './github-app.js';
-import { allowedChat, allowedGitHubReply } from './security.js';
+import { replyAllowedSql, replyPermission } from './reply-policy.js';
+import { allowedChat, ids } from './security.js';
 
 const retention = 30 * 86400;
 const maxAttempts = 4;
@@ -19,7 +20,6 @@ export async function queueGitHubReply(env, message, now) {
   if (!githubAppConfigured(env) || !positiveInteger(original?.message_id) || !positiveInteger(message.message_id) ||
       original.from?.id !== Number(env.TELEGRAM_BOT_TOKEN.split(':')[0]) || !message.text.trim()) return null;
   const chat = String(message.chat.id);
-  if (!allowedGitHubReply(env, message.from.id, chat)) return null;
   const id = `tg-comment:${chat}:${message.message_id}`;
   const body = `\`tg@${username}\`\n\n${message.text}`;
   const queued = await env.DB.prepare(`INSERT OR IGNORE INTO github_replies
@@ -29,9 +29,11 @@ export async function queueGitHubReply(env, message, now) {
     LEFT JOIN destinations d ON d.chat_id = o.chat_id
     WHERE o.chat_id = ? AND o.thread_id = ? AND o.telegram_message_id = ? AND o.finished_at >= ?
       AND o.status = 'sent' AND o.issue_number IS NOT NULL
-      AND (d.enabled = 1 OR (d.chat_id IS NULL AND ? = 1))`)
+      AND (d.enabled = 1 OR (d.chat_id IS NULL AND ? = 1))
+      AND ${replyAllowedSql('?', '?', '?')}`)
     .bind(id, String(message.from.id), env.GITHUB_APP_ID, crypto.randomUUID(), body, now,
-      chat, message.message_thread_id ?? 0, original.message_id, now - retention, Number(allowedChat(env, chat))).run();
+      chat, message.message_thread_id ?? 0, original.message_id, now - retention, Number(allowedChat(env, chat)),
+      ...replyPermission(env, message.from.id, chat)).run();
   return queued.meta.changes ? id : null;
 }
 
@@ -83,16 +85,20 @@ async function handleResult(db, job, outcome, now) {
 export async function flushGitHubReply(env, id = null) {
   if (!githubAppConfigured(env)) return;
   const now = Math.floor(Date.now() / 1000);
+  const currentPermission = replyAllowedSql('github_replies.author_id', 'github_replies.chat_id',
+    'EXISTS (SELECT 1 FROM json_each(?) WHERE value = github_replies.author_id)');
+  const admins = JSON.stringify(ids(env.ALLOWED_USER_IDS));
   const job = await env.DB.prepare(`UPDATE github_replies SET lease_until = ?, attempts = attempts + 1
     WHERE id = (SELECT id FROM github_replies WHERE (? IS NULL OR id = ?) AND finished_at IS NULL
       AND next_attempt_at <= ? AND lease_until <= ? ORDER BY next_attempt_at, id LIMIT 1)
-    RETURNING *, (SELECT enabled FROM destinations WHERE chat_id = github_replies.chat_id) AS destination_enabled`)
-    .bind(now + 120, id, id, now, now).first();
+    RETURNING *, (SELECT enabled FROM destinations WHERE chat_id = github_replies.chat_id) AS destination_enabled,
+      ${currentPermission} AS reply_allowed`)
+    .bind(now + 120, id, id, now, now, admins).first();
   if (!job) return;
   // A previous attempt reached the non-idempotent POST. A lost response cannot safely be retried.
   if (job.posting_at !== null) return finishReply(env.DB, job, uncertain, now);
   const enabled = job.destination_enabled === null ? allowedChat(env, job.chat_id) : job.destination_enabled === 1;
-  if (!enabled || !allowedGitHubReply(env, job.author_id, job.chat_id) || job.app_id !== env.GITHUB_APP_ID) {
+  if (!enabled || !job.reply_allowed || job.app_id !== env.GITHUB_APP_ID) {
     return finishReply(env.DB, job, '评论未发布。聊天、用户或 GitHub App 的授权已变更。', now);
   }
 
@@ -103,10 +109,11 @@ export async function flushGitHubReply(env, id = null) {
     WHERE id = ? AND attempts = ? AND finished_at IS NULL
       AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.repo = github_replies.repo
         AND s.chat_id = github_replies.chat_id AND s.thread_id = github_replies.thread_id)
-      AND COALESCE((SELECT enabled FROM destinations WHERE chat_id = github_replies.chat_id), ?) = 1`)
-    .bind(now, authorization.data.login, job.id, job.attempts, Number(allowedChat(env, job.chat_id))).run();
+      AND COALESCE((SELECT enabled FROM destinations WHERE chat_id = github_replies.chat_id), ?) = 1
+      AND ${currentPermission}`)
+    .bind(now, authorization.data.login, job.id, job.attempts, Number(allowedChat(env, job.chat_id)), admins).run();
   if (!started.meta.changes) {
-    return finishReply(env.DB, job, '评论未发布。这个话题的仓库订阅已停用。', now);
+    return finishReply(env.DB, job, '评论未发布。这个话题的订阅或回写授权已变更。', now);
   }
 
   const body = `<!-- github-tg-bot:${job.marker} -->\n\n${job.body}`;

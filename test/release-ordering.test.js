@@ -20,8 +20,7 @@ before(async () => {
     modules: [{ type: 'ESModule', path: 'test/worker.js', contents: bundled.outputFiles[0].text }],
     compatibilityDate: '2026-10-01', d1Databases: ['DB'],
     bindings: { TELEGRAM_BOT_TOKEN: '999:TEST_ONLY', TELEGRAM_WEBHOOK_SECRET: 'telegram-test-secret',
-      GITHUB_WEBHOOK_SECRET: secret, ALLOWED_USER_IDS: '123', ALLOWED_CHAT_IDS: '123,-10099', BOT_USERNAME: 'test_bot',
-      RELEASE_STABLE_ONLY_CHAT_IDS: ' -10077 ' },
+      GITHUB_WEBHOOK_SECRET: secret, ALLOWED_USER_IDS: '123', ALLOWED_CHAT_IDS: '123,-10099', BOT_USERNAME: 'test_bot' },
     outboundService: async request => {
       assert.equal(new URL(request.url).hostname, 'api.telegram.org');
       assert.ok(new URL(request.url).pathname.endsWith('/sendMessage'));
@@ -38,7 +37,7 @@ before(async () => {
 });
 after(async () => { await mf?.dispose(); });
 beforeEach(async () => {
-  await db.batch(['outbox', 'receipts', 'release_states', 'subscriptions', 'destinations'].map(table => db.prepare(`DELETE FROM ${table}`)));
+  await db.batch(['outbox', 'receipts', 'release_states', 'subscriptions', 'destinations', 'destination_release_preferences'].map(table => db.prepare(`DELETE FROM ${table}`)));
   for (const chat of ['123', '-10099']) {
     await db.prepare('INSERT INTO subscriptions (repo, chat_id, thread_id, events) VALUES (?, ?, 0, ?)')
       .bind(repo, chat, '["release"]').run();
@@ -71,6 +70,7 @@ test('only configured chats skip pre-release activity and can receive the releas
     db.prepare(`INSERT INTO subscriptions (repo, chat_id, thread_id, events)
       VALUES (?, '-10077', 0, '["release"]'), (?, '-10088', 0, '["release"]')`).bind(repo, repo),
     db.prepare("UPDATE subscriptions SET thread_id = 7 WHERE chat_id = '-10099'"),
+    db.prepare("INSERT INTO destination_release_preferences (chat_id, receive_prereleases) VALUES ('-10077', 0)"),
   ]);
   const beta = { ...release, prerelease: true };
   const edited = { ...beta, body: 'Edited pre-release notes', updated_at: '2026-10-27T05:48:33Z' };

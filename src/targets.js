@@ -92,12 +92,12 @@ export function requireConnected(target) {
   if (!target.known || !target.enabled) throw new TargetError('目标未连接或已停用，请先使用 /target add 或 /sub 重新连接。');
 }
 
-export function registerTarget(db, target, user, receipt, token, now) {
+export function registerTarget(db, target, user, now, receipt = null, token = null) {
   return db.prepare(`INSERT INTO destinations (chat_id, type, title, username, is_forum, enabled, registered_by, updated_at)
-    SELECT ?, ?, ?, ?, ?, 1, ?, ? WHERE EXISTS (SELECT 1 FROM receipts WHERE id = ? AND token = ?)
+    SELECT ?, ?, ?, ?, ?, 1, ?, ? WHERE (? IS NULL OR EXISTS (SELECT 1 FROM receipts WHERE id = ? AND token = ?))
     ON CONFLICT(chat_id) DO UPDATE SET type = excluded.type, title = excluded.title, username = excluded.username,
       is_forum = excluded.is_forum, enabled = 1, registered_by = excluded.registered_by, updated_at = excluded.updated_at`)
-    .bind(target.chat_id, target.type, target.title, target.username, target.is_forum, String(user), now, receipt, token);
+    .bind(target.chat_id, target.type, target.title, target.username, target.is_forum, String(user), now, receipt, receipt, token);
 }
 
 export async function replyDestination(env, msg, newlyConnected, removed) {

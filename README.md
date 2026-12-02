@@ -8,6 +8,7 @@
 
 ## 功能
 
+- 在 Bot 私聊发送 `/settings`，打开 Telegram Mini App 管理推送目标、仓库订阅、预发布开关和评论回写权限。
 - `/sub owner/repo` 订阅；个人、群聊、群话题、频道分别管理订阅及事件类型。
 - 私聊中使用 `--to me`、`--to @频道名`、`--to 群ID` 指定通知目标；无需修改 Cloudflare 配置。
 - `/targets` 查看通知目标，`/target add` 连接目标，`/target remove` 停用目标并清理其订阅。
@@ -85,9 +86,6 @@ npx wrangler secret put BOT_USERNAME
 | `ALLOWED_USER_IDS` | 允许管理机器人的 Telegram 数字用户 ID，逗号分隔 |
 | `BOT_USERNAME` | Bot 的用户名，不含 `@` |
 | `ALLOWED_CHAT_IDS` | 可选；兼容旧版本的预先允许聊天 ID，逗号分隔 |
-| `RELEASE_STABLE_ONLY_CHAT_IDS` | 可选；逗号分隔的 Telegram 聊天 ID，名单内仅接收正式版 Release 通知。群聊 ID 覆盖该群所有话题 |
-
-使用 `npx wrangler secret put RELEASE_STABLE_ONLY_CHAT_IDS` 更新只接收正式版的目标。未配置时，预发布按各目标的 `release` 订阅投递。
 
 `ALLOWED_CHAT_IDS` 未设置或为空时，初始允许 `ALLOWED_USER_IDS` 对应用户的私聊。现在可以直接在 Telegram 中使用 `/sub ... --to ...` 或 `/target add ...`，验证权限后把群/频道存入 D1，无需修改这个 Secret。已有静态白名单和旧订阅继续生效。
 
@@ -171,6 +169,7 @@ npm run telegram:setup
 | `/list` | 查看本聊天/话题的订阅 |
 | `/status` | 本聊天/话题的投递统计及 ID |
 | `/retry` | 将本聊天/话题的失败通知重新入队 |
+| `/settings` | 在私聊中打开设置 Mini App |
 | `/targets` | 在私聊中查看个人、群聊、频道目标及启用状态 |
 | `/target add me\|here\|@频道名\|聊天ID` | 验证权限并连接目标；`/sub` 也可自动连接 |
 | `/target remove me\|here\|@频道名\|聊天ID` | 停用整个目标，删除其所有话题的订阅并取消待发/失败通知 |
@@ -218,16 +217,36 @@ npx wrangler secret put GITHUB_APP_ID
 npx wrangler secret put GITHUB_APP_PRIVATE_KEY < /path/to/github-app.private-key.pem
 ```
 
-在 Worker Secrets 中可以设置以下名单，多个数字 ID 以逗号分隔。设置任意一项后，满足其中一项就有回写权限。两项都未设置时，使用 `ALLOWED_USER_IDS`。管理 Bot 的命令仍由 `ALLOWED_USER_IDS` 授权。
-
-| 配置 | 回写权限 |
-| --- | --- |
-| `GITHUB_REPLY_CHAT_IDS` | 指定 Telegram 群 ID（负数）。群内成员可以回复该群及其话题中的通知。 |
-| `GITHUB_REPLY_USER_IDS` | 指定 Telegram 用户 ID。指定用户可以在已订阅的聊天中回复通知。 |
+在 Bot 私聊发送 `/settings`，打开「评论回写」。勾选整个群，或填写允许回复的 Telegram 数字用户 ID。被勾选群中的成员可以在该群的所有话题回复，指定用户可以在已订阅的聊天中回复。两项满足任意一项即可。首次保存前默认允许 Bot 管理员回写；将两项清空并保存即可关闭回写。
 
 获得回写权限并已设置 Telegram 用户名的用户，可以直接对 Bot 的 Issue、PR 或普通评论通知使用「回复」。GitHub 会以 `App名称[bot]` 发布一条普通讨论评论，评论开头会标注回复者的 `tg@username`。Bot 会将发布成功的评论链接发回原聊天或话题，并过滤该评论对应的 `issue_comment.created` Webhook。其他评论事件按订阅设置推送。回复目标自通知发送起保留 30 天，升级前生成的通知缺少回复映射。
 
 如果 GitHub 限流，Worker 会延后重试。提交后如果 GitHub 没有明确返回结果，Bot 会提示先检查 GitHub，避免自动重发同一条评论。
+
+## Telegram Mini App 设置
+
+在 Bot 私聊发送 `/settings`，然后点击「打开 Bot 设置」。
+
+- **推送目标**：添加或停用群聊、频道和私聊。关闭「接收预发布」只推送正式版，设置适用于该聊天所有话题的新通知。
+- **仓库订阅**：添加、筛选、修改事件或取消订阅。对开启话题的超级群，可指定话题 ID。
+- **评论回写**：按群聊或 Telegram 用户 ID 授权。回写仍要求发送者设置 Telegram 用户名，并且仓库已安装配置好的 GitHub App。
+
+Mini App 使用 Telegram 签名和 `ALLOWED_USER_IDS` 检查身份。修改群聊或频道目标及其订阅时，Bot 会重新检查 Telegram 管理员权限。设置保存在 D1。
+
+### 从旧环境变量迁移
+
+曾通过 `RELEASE_STABLE_ONLY_CHAT_IDS` 或 `GITHUB_REPLY_CHAT_IDS` / `GITHUB_REPLY_USER_IDS` 配置的实例，先应用 D1 迁移 `0008`，再将实际名单写入 D1，最后部署新代码并删除原有变量。以下为示例 SQL，请仅执行对应于旧实例已有配置的语句，并替换所有示例 ID。
+
+```sql
+INSERT INTO destination_release_preferences (chat_id, receive_prereleases)
+VALUES ('-1001234567890', 0) ON CONFLICT(chat_id) DO NOTHING;
+
+INSERT INTO github_reply_policy (id, revision, chat_ids, user_ids)
+VALUES (1, 'migration-0008', '["-1001234567891"]', '["123456789"]')
+ON CONFLICT(id) DO NOTHING;
+```
+
+将没有设置的回写名单填写为 `[]`。如果两个回写变量都未设置，保留空表即可延续管理员默认权限。此后在 Mini App 修改日常设置。
 
 ## 投递行为和限制
 
@@ -258,7 +277,7 @@ npm run dev
 
 `npm run check` 还会执行 Wrangler 部署 dry-run，不上传 Worker。GitHub Actions 在 push/PR 时运行同样的检查。
 
-源码结构：`src/index.js` 处理 Webhook 和 Cron；`src/bot.js` 处理命令；`src/targets.js` 解析通知目标并检查 Telegram 权限；`src/format.js` 格式化 GitHub 事件；`src/delivery.js` 发送与重试；`migrations/` 管理 D1 表结构。
+源码结构：`src/index.js` 处理 Webhook 和 Cron；`src/bot.js` 处理命令；`src/targets.js` 解析通知目标并检查 Telegram 权限；`src/format.js` 格式化 GitHub 事件；`src/delivery.js` 发送与重试；`public/app/` 和 `src/mini-app.js` 实现 Telegram Mini App；`migrations/` 管理 D1 表结构。
 
 部署采用上述 Wrangler 命令。Secrets 不放进代码、Wrangler vars、GitHub Issues 或日志；本地 `.dev.vars` 也不要提交。版本升级时先查看新迁移，再运行 `npm run db:remote` 和 `npm run deploy`。
 

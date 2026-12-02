@@ -9,6 +9,7 @@ export const COMMANDS = [
   { command: 'unsub', description: '取消订阅，可使用 --to 指定目标' },
   { command: 'list', description: '查看订阅，可使用 --to 指定目标' },
   { command: 'events', description: '修改通知类型，可使用 --to 指定目标' },
+  { command: 'settings', description: '在私聊中打开 Bot 设置' },
   { command: 'targets', description: '在私聊中查看个人、群聊和频道通知目标' },
   { command: 'target', description: '连接或移除目标：/target add 或 remove' },
   { command: 'status', description: '查看投递状态和聊天 ID' },
@@ -28,6 +29,7 @@ const HELP = `GitHub → Telegram
 默认发到当前私聊/群聊/话题。
 在私聊中添加 --to me、--to @频道名、--to -100群ID 指定目标。
 群话题加 --topic 话题ID。
+/settings — 私聊打开设置，管理目标、订阅和回写权限
 /targets — 私聊查看所有目标
 /target add @频道名 — 连接频道
 /target add here — 在当前群连接
@@ -47,7 +49,7 @@ function parseEvents(args) {
   return values.length && values.every((v) => EVENTS.includes(v)) ? values : null;
 }
 
-export async function handleTelegram(env, update, now) {
+export async function handleTelegram(env, update, now, origin) {
   if (!Number.isSafeInteger(update.update_id) || update.update_id < 0) throw new HttpError(400, 'Invalid update ID');
   const msg = update.message;
   // Channel posts and anonymous admins lack a verified actor. Manage channels from private chat.
@@ -69,12 +71,19 @@ export async function handleTelegram(env, update, now) {
   let connected;
   let removed;
   let text;
+  let replyMarkup;
   try {
     const options = parseOptions(parts);
     const args = options.args;
     const privateChat = msg.chat.type === 'private';
     if (!privateChat && options.to !== undefined && options.to !== 'here') throw new TargetError('跨聊天管理请在 Bot 私聊中使用 --to，群内命令只管理当前群。');
-    if (command === 'targets') {
+    if (command === 'settings') {
+      if (!privateChat) throw new TargetError('请在 Bot 私聊中发送 /settings 打开设置。');
+      const url = new URL('/app/', origin);
+      if (url.protocol !== 'https:') throw new TargetError('设置页面需要通过 HTTPS 打开。');
+      text = '管理推送目标、仓库订阅和评论回写。';
+      replyMarkup = JSON.stringify({ inline_keyboard: [[{ text: '打开 Bot 设置', web_app: { url: url.href } }]] });
+    } else if (command === 'targets') {
       if (!privateChat) throw new TargetError('请在 Bot 私聊中发送 /targets 查看所有通知目标。');
       const rows = await env.DB.prepare('SELECT * FROM destinations ORDER BY type, title, chat_id').all();
       const own = String(msg.from.id);
@@ -90,13 +99,13 @@ export async function handleTelegram(env, update, now) {
       if (!privateChat && selector !== 'here') throw new TargetError('请在 Bot 私聊中管理其他目标；在群内可使用 /target add here。');
       const target = await resolveTarget(env, msg, selector, action === 'add');
       if (action === 'add') {
-        mutations.push(registerTarget(env.DB, target, msg.from.id, id, token, now));
+        mutations.push(registerTarget(env.DB, target, msg.from.id, now, id, token));
         connected = target.chat_id;
         const usage = privateChat ? `/sub owner/repo --to ${target.type === 'private' ? 'me' : target.chat_id}` : '/sub owner/repo';
         text = `已连接：${targetLabel(target)}\n使用 ${usage} 添加订阅。`;
       } else {
         if (!target.known) throw new TargetError('目标尚未连接。');
-        mutations.push(registerTarget(env.DB, target, msg.from.id, id, token, now));
+        mutations.push(registerTarget(env.DB, target, msg.from.id, now, id, token));
         mutations.push(env.DB.prepare(`UPDATE destinations SET enabled = 0 WHERE chat_id = ? AND ${ownReceipt}`).bind(target.chat_id, id, token));
         mutations.push(env.DB.prepare(`DELETE FROM subscriptions WHERE chat_id = ? AND ${ownReceipt}`).bind(target.chat_id, id, token));
         mutations.push(env.DB.prepare(`UPDATE outbox SET status = 'cancelled', finished_at = ?, text = ''
@@ -124,7 +133,7 @@ export async function handleTelegram(env, update, now) {
         if (command === 'events' && !exists) throw new TargetError(`请先为该目标订阅 ${repo}。`);
         if (!exists && count.n >= 50) throw new TargetError('每个目标/话题最多订阅 50 个仓库，请先取消部分订阅。');
         if (isSub) {
-          mutations.push(registerTarget(env.DB, target, msg.from.id, id, token, now));
+          mutations.push(registerTarget(env.DB, target, msg.from.id, now, id, token));
           connected = chat;
         }
         mutations.push(env.DB.prepare(`INSERT INTO subscriptions (repo, chat_id, thread_id, events)
@@ -166,9 +175,9 @@ export async function handleTelegram(env, update, now) {
   }
   if (page) pages.push(page.trimEnd());
   for (let i = 0; i < pages.length; i++) {
-    statements.push(env.DB.prepare(`INSERT OR IGNORE INTO outbox (id, chat_id, thread_id, text, next_attempt_at, created_at)
-      SELECT ?, ?, ?, ?, ?, ? WHERE ${ownReceipt}`)
-      .bind(`${id}:${reply.chat}:${reply.thread}:${i}`, reply.chat, reply.thread, pages[i], now, now, id, token));
+    statements.push(env.DB.prepare(`INSERT OR IGNORE INTO outbox (id, chat_id, thread_id, text, next_attempt_at, created_at, reply_markup)
+      SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${ownReceipt}`)
+      .bind(`${id}:${reply.chat}:${reply.thread}:${i}`, reply.chat, reply.thread, pages[i], now, now, replyMarkup ?? null, id, token));
   }
   await env.DB.batch(statements);
 }

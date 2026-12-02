@@ -22,7 +22,7 @@ by [@KiritoXDone](https://github.com/KiritoXDone)
 - 事件使用英文描述，例如 `New issue`、`Merged pull request`、`New release`、`Workflow succeeded`。
 - Release、Issue、PR、评论和 Review 正文把 GitHub Markdown 转为 Telegram MarkdownV2：[Telegram 格式说明](https://core.telegram.org/bots/api#markdownv2-style)。标题显示为粗体，支持粗斜体、删除线、行内代码、代码块、行内链接、列表、任务列表和引用。标题字段与 Commit 摘要保持字面文本。
 - HTML 与 Markdown 正文统一转换，具体标签见下表。表格转为可读文本行，图片显示为说明链接；`<details>` 转为可展开引用块，`<summary>` 显示为粗体标题，内部继续解析 Markdown。带 `open` 的 details 使用普通展开引用块；嵌套 details 展平，代码示例中的标签保持字面文本。Telegram 不允许的嵌套（如粗体里的代码）保留文字，嵌套引用展平。只允许 HTTP(S) 正文链接，不携带账号密码。
-- 草稿 Release、草稿 PR 及转为草稿的事件不推送。发布或 `ready_for_review` 后恢复通知。`RELEASE_STABLE_ONLY_CHAT_IDS` 名单内的聊天跳过预发布。Review / 评论事件携带 `pull_request.draft=true` 时同样跳过。普通 `issue_comment` 不提供 PR 草稿状态，不额外查询 GitHub。
+- 草稿 Release、草稿 PR 及转为草稿的事件不推送。发布或 `ready_for_review` 后恢复通知。在 Mini App 「推送目标」关闭「接收预发布」的聊天跳过预发布。Review / 评论事件携带 `pull_request.draft=true` 时同样跳过。普通 `issue_comment` 不提供 PR 草稿状态，不额外查询 GitHub。
 - 对象标题、提交数量、哈希、作者使用行内链接，模板不额外附加原文 URL。正文中用户自行写入的 URL 仍作为原文保留。
 - 当前 Bot 没有回复回写 GitHub 的功能，因此不显示官方样例中的回复评论提示。
 - 非 Push 长字段和长正文以 `…` 截断，完整链接及格式闭合保留。正文字符额度按解析后的文字计算；最多解析前 16000 个字符。Push 的提交条数不设上限，超长按完整提交行分页。每条 Markdown 源文本不超过 3900 字符。

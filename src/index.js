@@ -2,6 +2,7 @@ import { activitySnapshot, rememberActivity } from './activity.js';
 import { handleTelegram } from './bot.js';
 import { flushOutbox } from './delivery.js';
 import { formatEvent } from './format.js';
+import { handleMiniApp } from './mini-app.js';
 import { initialEditHasContentChange, releaseSnapshot, rememberRelease } from './releases.js';
 import { flushGitHubReply, isTelegramReplyComment, issueNumberForNotification } from './replies.js';
 import { configured, equalSecret, HttpError, ids, parseBody, readBody, validGitHubSignature } from './security.js';
@@ -23,7 +24,9 @@ async function deliverQueued(env, replyId, limit) {
 export default {
   async fetch(request, env, ctx) {
     try {
-      const path = new URL(request.url).pathname;
+      const url = new URL(request.url);
+      const path = url.pathname;
+      if (path === '/api/settings') return await handleMiniApp(request, env);
       if (request.method === 'GET' && path === '/') return json({ name: 'Github-TG-Bot', source: 'https://github.com/KiritoXDone/Github-TG-Bot' });
       if (!['/health', '/webhooks/github', '/webhooks/telegram'].includes(path)) return json({ error: 'Not found' }, 404);
       if (request.method !== (path === '/health' ? 'GET' : 'POST')) return json({ error: 'Method not allowed' }, 405);
@@ -33,6 +36,7 @@ export default {
         await env.DB.prepare('SELECT 1 FROM release_states LIMIT 1').first();
         await env.DB.prepare('SELECT 1 FROM activity_states LIMIT 1').first();
         await env.DB.prepare('SELECT 1 FROM github_replies LIMIT 1').first();
+        await env.DB.prepare('SELECT (SELECT chat_id FROM destination_release_preferences LIMIT 1), (SELECT revision FROM github_reply_policy LIMIT 1), (SELECT reply_markup FROM outbox LIMIT 1)').first();
         return json({ ok: true });
       }
       if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) throw new HttpError(415, 'Use application/json');
@@ -41,7 +45,7 @@ export default {
       if (path === '/webhooks/telegram') {
         if (!await equalSecret(env.TELEGRAM_WEBHOOK_SECRET, request.headers.get('x-telegram-bot-api-secret-token'))) throw new HttpError(401, 'Invalid Telegram secret');
         const update = parseBody(await readBody(request, 256 * 1024));
-        replyId = await handleTelegram(env, update, now) || undefined;
+        replyId = await handleTelegram(env, update, now, url.origin) || undefined;
       } else {
         const body = await readBody(request, 1024 * 1024);
         if (!await validGitHubSignature(env.GITHUB_WEBHOOK_SECRET, body, request.headers.get('x-hub-signature-256'))) throw new HttpError(401, 'Invalid GitHub signature');
@@ -60,8 +64,7 @@ export default {
         if (notification && !(await isTelegramReplyComment(env.DB, event, payload, notification.repo))) {
           // GitHub uses issue_comment for both issue and pull request conversations.
           const issueComment = event === 'issue_comment' && payload.issue && !payload.issue.pull_request;
-          const stableOnlyChats = event === 'release' && payload.release?.prerelease === true
-            ? ids(env.RELEASE_STABLE_ONLY_CHAT_IDS) : [];
+          const prerelease = event === 'release' && payload.release?.prerelease === true;
           const id = `gh:${delivery}`;
           const token = crypto.randomUUID();
           const chats = ids(env.ALLOWED_CHAT_IDS).length ? ids(env.ALLOWED_CHAT_IDS) : ids(env.ALLOWED_USER_IDS);
@@ -89,14 +92,15 @@ export default {
             FROM subscriptions s CROSS JOIN json_each(?) page
             LEFT JOIN destinations d ON d.chat_id = s.chat_id WHERE s.repo = ?
               AND (d.enabled = 1 OR (d.chat_id IS NULL AND s.chat_id IN (SELECT value FROM json_each(?))))
-              AND s.chat_id NOT IN (SELECT value FROM json_each(?))
+              AND (? = 0 OR COALESCE((SELECT receive_prereleases FROM destination_release_preferences
+                WHERE chat_id = s.chat_id), 1) = 1)
               AND EXISTS (SELECT 1 FROM json_each(s.events) WHERE value IN (?, ?))
               AND EXISTS (SELECT 1 FROM receipts WHERE id = ? AND token = ?)
               AND (? IS NULL OR EXISTS (SELECT 1 FROM receipts WHERE id = ? AND token = ?))
               AND (? IS NULL OR EXISTS (SELECT 1 FROM release_states WHERE repo = ? AND release_id = ? AND claim_token = ?))
               AND (? IS NULL OR EXISTS (SELECT 1 FROM activity_states WHERE repo = ? AND object_key = ? AND claim_token = ?))`)
             .bind(id, notification.parse_mode, now, now, id, issueNumberForNotification(event, payload),
-              JSON.stringify(notification.messages), notification.repo, JSON.stringify(chats), JSON.stringify(stableOnlyChats),
+              JSON.stringify(notification.messages), notification.repo, JSON.stringify(chats), Number(prerelease),
               notification.category, issueComment ? 'issues' : null,
               id, token, occurrence, occurrence, token, edit, notification.repo, edit, token,
               activityEdit, notification.repo, activityEdit, token));

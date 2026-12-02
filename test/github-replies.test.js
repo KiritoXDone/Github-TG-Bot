@@ -5,7 +5,6 @@ import { readFile, readdir } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { getRepositoryAuthorization } from '../src/github-app.js';
-import { allowedGitHubReply } from '../src/security.js';
 
 const repo = 'kiritoxdone/github-tg-bot';
 const appId = '12345';
@@ -33,7 +32,6 @@ before(async () => {
       TELEGRAM_BOT_TOKEN: '999:TEST_ONLY', TELEGRAM_WEBHOOK_SECRET: telegramSecret,
       GITHUB_WEBHOOK_SECRET: githubSecret, ALLOWED_USER_IDS: '123', ALLOWED_CHAT_IDS: '123,-10099,-10055', BOT_USERNAME: 'test_bot',
       GITHUB_APP_ID: appId, GITHUB_APP_PRIVATE_KEY: privateKey.export({ type: 'pkcs1', format: 'pem' }),
-      GITHUB_REPLY_CHAT_IDS: '-10055', GITHUB_REPLY_USER_IDS: '123, 456',
     },
     outboundService: async request => {
       const { hostname, pathname } = new URL(request.url);
@@ -86,12 +84,14 @@ before(async () => {
 
 after(async () => { await mf?.dispose(); });
 beforeEach(async () => {
-  await db.batch(['outbox', 'receipts', 'activity_states', 'github_replies', 'subscriptions', 'destinations']
+  await db.batch(['outbox', 'receipts', 'activity_states', 'github_replies', 'github_reply_policy', 'subscriptions', 'destinations']
     .map(table => db.prepare(`DELETE FROM ${table}`)));
   for (const [chat, thread] of [['123', 0], ['-10099', 7]]) {
     await db.prepare('INSERT INTO subscriptions (repo, chat_id, thread_id, events) VALUES (?, ?, ?, ?)')
       .bind(repo, chat, thread, '["issues","pr","comments","commits"]').run();
   }
+  await db.prepare("INSERT INTO github_reply_policy (id, revision, chat_ids, user_ids) VALUES (1, 'test', ?, ?)")
+    .bind('["-10055"]', '["123","456"]').run();
   sent = [];
   comments = [];
   installStatus = 200;
@@ -210,12 +210,15 @@ test('lets selected group members or selected user IDs reply without granting ma
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM subscriptions').first()).n, 3);
 });
 
-test('only uses the administrator list when no explicit reply policy is configured', () => {
-  const admins = { ALLOWED_USER_IDS: '123' };
-  assert.equal(allowedGitHubReply(admins, 123, -10099), true);
-  assert.equal(allowedGitHubReply({ ...admins, GITHUB_REPLY_CHAT_IDS: '-10055' }, 123, -10099), false);
-  assert.equal(allowedGitHubReply({ ...admins, GITHUB_REPLY_USER_IDS: '' }, 123, -10099), false);
-  assert.equal(allowedGitHubReply({ ...admins, GITHUB_REPLY_CHAT_IDS: '123' }, 123, 123), false);
+test('defaults to bot administrators and lets a saved empty policy disable all replies', async () => {
+  const source = (await notify()).find(message => message.chat_id === '-10099');
+  await db.prepare('DELETE FROM github_reply_policy').run();
+  await telegram(source, { user: 456, messageId: 501 });
+  await telegram(source, { user: 123, messageId: 502 });
+  await until(() => comments.length === 1 && sent.length === 3);
+  await db.prepare("INSERT INTO github_reply_policy (id, revision, chat_ids, user_ids) VALUES (1, 'off', '[]', '[]')").run();
+  await telegram(source, { user: 123, messageId: 503 });
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM github_replies').first()).n, 1);
 });
 
 test('ignores unauthorized, username-less, unrelated, stale and cross-topic Telegram replies', async () => {

@@ -52,6 +52,7 @@ async function deliver(env, id, now) {
       body: JSON.stringify({ chat_id: row.chat_id, text: row.text,
         ...(row.parse_mode ? { parse_mode: row.parse_mode } : {}),
         ...(row.thread_id ? { message_thread_id: row.thread_id } : {}),
+        ...(row.reply_markup ? { reply_markup: JSON.parse(row.reply_markup) } : {}),
         link_preview_options: { is_disabled: true } }),
       signal: AbortSignal.timeout(8000),
     });
@@ -82,7 +83,8 @@ async function deliver(env, id, now) {
 async function finish(db, id, token, status, now, error, messageId = null) {
   await db.prepare(`UPDATE outbox SET status = ?, finished_at = ?, last_error = ?,
     text = CASE WHEN ? = 'failed' THEN text ELSE '' END,
+    reply_markup = CASE WHEN ? = 'failed' THEN reply_markup ELSE NULL END,
     telegram_message_id = ?, lease_until = 0, lease_token = NULL
     WHERE id = ? AND lease_token = ? AND status = 'pending'`)
-    .bind(status, now, error, status, messageId, id, token).run();
+    .bind(status, now, error, status, status, messageId, id, token).run();
 }

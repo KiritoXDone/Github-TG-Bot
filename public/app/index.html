@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Bot 设置 · GitHub × Telegram</title>
+  <link rel="stylesheet" href="/app/styles.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script type="module" src="/app/app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="masthead">
+      <div class="brand"><span class="branch" aria-hidden="true"><i></i></span>GitHub · Telegram</div>
+      <h1>Bot 设置</h1>
+    </header>
+    <nav class="tabs" aria-label="设置页面" hidden>
+      <button type="button" data-view="targets" aria-pressed="true">推送目标</button>
+      <button type="button" data-view="subscriptions" aria-pressed="false">仓库订阅</button>
+      <button type="button" data-view="policy" aria-pressed="false">评论回写</button>
+    </nav>
+    <div class="feedback" role="status" hidden></div>
+    <div id="content" aria-busy="true">
+      <p class="empty" role="status">正在读取设置…</p>
+    </div>
+  </main>
+  <dialog aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
+  <noscript><p class="notice">请启用 JavaScript，并在 Bot 私聊中通过 /settings 打开。</p></noscript>
+</body>
+</html>
