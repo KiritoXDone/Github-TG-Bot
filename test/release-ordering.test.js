@@ -37,7 +37,7 @@ before(async () => {
 });
 after(async () => { await mf?.dispose(); });
 beforeEach(async () => {
-  await db.batch(['outbox', 'receipts', 'release_states', 'subscriptions'].map(table => db.prepare(`DELETE FROM ${table}`)));
+  await db.batch(['outbox', 'receipts', 'release_states', 'subscriptions', 'destinations'].map(table => db.prepare(`DELETE FROM ${table}`)));
   for (const chat of ['123', '-10099']) {
     await db.prepare('INSERT INTO subscriptions (repo, chat_id, thread_id, events) VALUES (?, ?, 0, ?)')
       .bind(repo, chat, '["release"]').run();
@@ -61,6 +61,32 @@ async function settled() {
   }
   assert.fail('Timed out waiting for test deliveries');
 }
+
+test('only channels skip pre-release activity and can receive the release when it becomes stable', async () => {
+  await db.batch([
+    db.prepare(`INSERT INTO destinations (chat_id, type, title, is_forum, registered_by, updated_at)
+      VALUES ('-10077', 'channel', 'Releases', 0, '123', 0), ('-10099', 'supergroup', 'Discussion', 1, '123', 0)`),
+    db.prepare('INSERT INTO subscriptions (repo, chat_id, thread_id, events) VALUES (?, ?, 0, ?)')
+      .bind(repo, '-10077', '["release"]'),
+    db.prepare("UPDATE subscriptions SET thread_id = 7 WHERE chat_id = '-10099'"),
+  ]);
+  const beta = { ...release, prerelease: true };
+  const edited = { ...beta, body: 'Edited pre-release notes', updated_at: '2026-10-27T05:48:33Z' };
+  const withdrawn = { ...beta, id: beta.id + 1 };
+  for (const [action, value] of [['published', beta], ['edited', edited], ['unpublished', withdrawn], ['deleted', withdrawn]]) {
+    const offset = sent.length;
+    assert.equal((await github(action, value)).status, 200);
+    await settled();
+    assert.deepEqual(sent.slice(offset).map(m => m.chat_id).sort(), ['-10099', '123']);
+    assert.equal(sent.slice(offset).find(m => m.chat_id === '-10099').message_thread_id, 7);
+  }
+  const offset = sent.length;
+  assert.equal((await github('edited', { ...edited, prerelease: false, updated_at: '2026-10-27T05:48:34Z' },
+    { prerelease: { from: true } })).status, 200);
+  await settled();
+  assert.deepEqual(sent.slice(offset).map(m => m.chat_id).sort(), ['-10077', '-10099', '123']);
+  assert.match(sent.slice(offset).find(m => m.chat_id === '-10077').text, /Updated release/);
+});
 
 for (const order of ['edit-first', 'publish-first', 'concurrent']) {
   test(`publication metadata edits notify once per destination: ${order}`, async () => {
