@@ -11,7 +11,7 @@
 - `/sub owner/repo` 订阅；个人、群聊、群话题、频道分别管理订阅及事件类型。
 - 私聊中使用 `--to me`、`--to @频道名`、`--to 群ID` 指定通知目标；无需修改 Cloudflare 配置。
 - `/targets` 查看通知目标，`/target add` 连接目标，`/target remove` 停用目标并清理其订阅。
-- 默认推送 Issues（含 Issue 评论）、PR、Commits、Releases；可选全部评论、Review、Actions、Stars、Forks。跳过草稿 Release 和草稿 PR，正式发布或转为待审核后正常通知。预发布仅推送到已订阅的私聊、群聊和群话题。
+- 默认推送 Issues（含 Issue 评论）、PR、Commits、Releases；可选全部评论、Review、Actions、Stars、Forks。跳过草稿 Release 和草稿 PR，正式发布或转为待审核后正常通知。可按聊天 ID 设置只接收正式版 Release 通知。
 - GitHub HMAC-SHA256 签名校验、Telegram Webhook Secret、用户及聊天白名单。
 - D1 原子写入事件与消息队列，防止重复 Webhook 导致重复入队。
 - Issue／PR 的 `labeled` / `unlabeled` 不推送。Issue、PR、评论和 Review 的编辑按完整内容去重，更新时间、操作人、标签、反应数变化不会重复推送；PR 同步单独比较 head SHA。真实修改（包括改回旧内容）、新提交、关闭／重开等状态变化仍正常通知；同一对象的创建事件即使使用不同投递 ID 也只通知一次。
@@ -85,6 +85,9 @@ npx wrangler secret put BOT_USERNAME
 | `ALLOWED_USER_IDS` | 允许管理机器人的 Telegram 数字用户 ID，逗号分隔 |
 | `BOT_USERNAME` | Bot 的用户名，不含 `@` |
 | `ALLOWED_CHAT_IDS` | 可选；兼容旧版本的预先允许聊天 ID，逗号分隔 |
+| `RELEASE_STABLE_ONLY_CHAT_IDS` | 可选；逗号分隔的 Telegram 聊天 ID，名单内仅接收正式版 Release 通知。群聊 ID 覆盖该群所有话题 |
+
+使用 `npx wrangler secret put RELEASE_STABLE_ONLY_CHAT_IDS` 更新只接收正式版的目标。未配置时，预发布按各目标的 `release` 订阅投递。
 
 `ALLOWED_CHAT_IDS` 未设置或为空时，初始允许 `ALLOWED_USER_IDS` 对应用户的私聊。现在可以直接在 Telegram 中使用 `/sub ... --to ...` 或 `/target add ...`，验证权限后把群/频道存入 D1，无需修改这个 Secret。已有静态白名单和旧订阅继续生效。
 

@@ -4,6 +4,8 @@ GITHUB_WEBHOOK_SECRET="replace-with-a-different-random-hex-secret"
 ALLOWED_USER_IDS="123456789"
 # Optional legacy destinations. New groups/channels can be connected with /target add or /sub --to.
 ALLOWED_CHAT_IDS=""
+# Optional Telegram chat IDs that receive only stable GitHub releases, comma-separated.
+# RELEASE_STABLE_ONLY_CHAT_IDS="-1001234567890"
 BOT_USERNAME="your_bot_username"
 # Optional GitHub App credentials for posting Telegram replies as GitHub comments.
 # GITHUB_APP_ID="123456"

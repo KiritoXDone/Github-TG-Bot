@@ -216,10 +216,10 @@ test('overlapping release actions and distinct delivery IDs announce each public
   await github('release', { action: 'published', release: { ...release, published_at: '2026-10-25T03:50:03Z' } });
   await settled();
   assert.equal(sent.length, 3, 'a later republication is a distinct event');
-  await github('release', { action: 'published', release: { ...release, id: 422499155, tag_name: 'v1.2.56' } });
+  await github('release', { action: 'published', release: { ...release, id: 422499155, prerelease: true } });
   await settled();
   assert.equal(sent.length, 4, 'a different release with the same timestamp is distinct');
-  assert.ok(sent[3].text.startsWith('🚀 *New release*'));
+  assert.ok(sent[3].text.startsWith('🧪 *New pre\\-release*'));
 });
 
 test('publication deduplication still respects receipts stored before the upgrade', async () => {
@@ -268,7 +268,7 @@ test('release metadata saves are silent and concurrent identical edits notify ea
 });
 
 test('release title, tag, prerelease and body changes notify, including restoring previous content', async () => {
-  await command(`/sub ${repo} release`); sent = [];
+  await command(`/sub ${repo} release --to @release_news`); sent = [];
   const original = { id: 422499154, name: 'Version 2', tag_name: 'v2', body: 'Notes A', prerelease: false };
   let release = { ...original };
   await github('release', { action: 'edited', release }); await settled();

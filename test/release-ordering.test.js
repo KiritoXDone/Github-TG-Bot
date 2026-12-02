@@ -20,7 +20,8 @@ before(async () => {
     modules: [{ type: 'ESModule', path: 'test/worker.js', contents: bundled.outputFiles[0].text }],
     compatibilityDate: '2026-10-01', d1Databases: ['DB'],
     bindings: { TELEGRAM_BOT_TOKEN: '999:TEST_ONLY', TELEGRAM_WEBHOOK_SECRET: 'telegram-test-secret',
-      GITHUB_WEBHOOK_SECRET: secret, ALLOWED_USER_IDS: '123', ALLOWED_CHAT_IDS: '123,-10099', BOT_USERNAME: 'test_bot' },
+      GITHUB_WEBHOOK_SECRET: secret, ALLOWED_USER_IDS: '123', ALLOWED_CHAT_IDS: '123,-10099', BOT_USERNAME: 'test_bot',
+      RELEASE_STABLE_ONLY_CHAT_IDS: ' -10077 ' },
     outboundService: async request => {
       assert.equal(new URL(request.url).hostname, 'api.telegram.org');
       assert.ok(new URL(request.url).pathname.endsWith('/sendMessage'));
@@ -62,12 +63,13 @@ async function settled() {
   assert.fail('Timed out waiting for test deliveries');
 }
 
-test('only channels skip pre-release activity and can receive the release when it becomes stable', async () => {
+test('only configured chats skip pre-release activity and can receive the release when it becomes stable', async () => {
   await db.batch([
     db.prepare(`INSERT INTO destinations (chat_id, type, title, is_forum, registered_by, updated_at)
-      VALUES ('-10077', 'channel', 'Releases', 0, '123', 0), ('-10099', 'supergroup', 'Discussion', 1, '123', 0)`),
-    db.prepare('INSERT INTO subscriptions (repo, chat_id, thread_id, events) VALUES (?, ?, 0, ?)')
-      .bind(repo, '-10077', '["release"]'),
+      VALUES ('-10077', 'channel', 'Stable releases', 0, '123', 0),
+        ('-10088', 'channel', 'All releases', 0, '123', 0), ('-10099', 'supergroup', 'Discussion', 1, '123', 0)`),
+    db.prepare(`INSERT INTO subscriptions (repo, chat_id, thread_id, events)
+      VALUES (?, '-10077', 0, '["release"]'), (?, '-10088', 0, '["release"]')`).bind(repo, repo),
     db.prepare("UPDATE subscriptions SET thread_id = 7 WHERE chat_id = '-10099'"),
   ]);
   const beta = { ...release, prerelease: true };
@@ -77,14 +79,14 @@ test('only channels skip pre-release activity and can receive the release when i
     const offset = sent.length;
     assert.equal((await github(action, value)).status, 200);
     await settled();
-    assert.deepEqual(sent.slice(offset).map(m => m.chat_id).sort(), ['-10099', '123']);
+    assert.deepEqual(sent.slice(offset).map(m => m.chat_id).sort(), ['-10088', '-10099', '123']);
     assert.equal(sent.slice(offset).find(m => m.chat_id === '-10099').message_thread_id, 7);
   }
   const offset = sent.length;
   assert.equal((await github('edited', { ...edited, prerelease: false, updated_at: '2026-10-27T05:48:34Z' },
     { prerelease: { from: true } })).status, 200);
   await settled();
-  assert.deepEqual(sent.slice(offset).map(m => m.chat_id).sort(), ['-10077', '-10099', '123']);
+  assert.deepEqual(sent.slice(offset).map(m => m.chat_id).sort(), ['-10077', '-10088', '-10099', '123']);
   assert.match(sent.slice(offset).find(m => m.chat_id === '-10077').text, /Updated release/);
 });
 
