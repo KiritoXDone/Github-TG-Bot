@@ -155,6 +155,19 @@ test('ignores unauthorized users, anonymous senders and commands to other bots',
   assert.equal(apiCalls.length, 0);
 });
 
+test('ignores unknown group commands while keeping explicit help and private start', async () => {
+  for (const text of ['/ban', '/notregistered@TEST_BOT --unknown', '/start']) {
+    await command(text, { chat: -10099 });
+  }
+  assert.equal(sent.length, 0);
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM receipts').first()).n, 0);
+
+  await command('/help@TEST_BOT', { chat: -10099 });
+  await command('/start');
+  assert.deepEqual(sent.map((message) => message.chat_id), ['-10099', '123']);
+  assert.ok(sent.every((message) => message.text.includes('/sub owner/repo')));
+});
+
 test('subscribes, delivers an issue, and deduplicates concurrent GitHub redeliveries', async () => {
   await command(`/sub@TEST_BOT ${repo}`);
   const delivery = randomUUID();
@@ -483,12 +496,12 @@ test('records permanent failures and /retry sends them after the problem is fixe
 });
 
 test('unsubscribe cancels queued GitHub messages without touching other topics', async () => {
-  await command(`/sub ${repo}`, { chat: -10099, thread: 1 });
+  await command(`/subscribe ${repo}`, { chat: -10099, thread: 1 });
   responses.push({ ok: false, error_code: 429, parameters: { retry_after: 500 } });
   await github(); await settled();
   await command(`/unsub ${repo}`, { chat: -10099, thread: 2 });
   assert.equal((await db.prepare("SELECT count(*) AS n FROM outbox WHERE status = 'pending'").first()).n, 1);
-  await command(`/unsub ${repo}`, { chat: -10099, thread: 1 });
+  await command(`/unsubscribe ${repo}`, { chat: -10099, thread: 1 });
   assert.equal((await db.prepare("SELECT count(*) AS n FROM outbox WHERE status = 'pending'").first()).n, 0);
 });
 

@@ -160,7 +160,7 @@ npm run telegram:setup
 
 | 命令 | 用途 |
 | --- | --- |
-| `/start`、`/help` | 使用说明 |
+| `/start`（私聊）、`/help` | 使用说明 |
 | `/sub owner/repo [events] [--to 目标] [--topic ID]` | 新增或替换指定目标的订阅；省略事件使用默认四类 |
 | `/subscribe owner/repo [events]` | `/sub` 的别名 |
 | `/unsub owner/repo` | 取消订阅及其待发/失败通知；已在发送中的消息可能仍到达 |

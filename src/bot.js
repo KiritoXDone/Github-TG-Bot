@@ -17,6 +17,8 @@ export const COMMANDS = [
   { command: 'help', description: '查看使用说明' },
 ];
 
+const commandAliases = new Map([['subscribe', 'sub'], ['unsubscribe', 'unsub']]);
+
 const HELP = `GitHub → Telegram
 /sub owner/repo [events] — 订阅/替换事件设置
 /unsub owner/repo — 取消该目标的仓库订阅
@@ -56,13 +58,16 @@ export async function handleTelegram(env, update, now, origin) {
   if (!msg || msg.from?.is_bot || msg.sender_chat || !Number.isSafeInteger(msg.from?.id) || msg.from.id <= 0 ||
       !Number.isSafeInteger(msg.chat?.id) || typeof msg.text !== 'string' ||
       !['private', 'group', 'supergroup'].includes(msg.chat.type)) return;
-  if (msg.chat.type === 'private' && msg.chat.id !== msg.from.id) return;
+  const privateChat = msg.chat.type === 'private';
+  if (privateChat && msg.chat.id !== msg.from.id) return;
   if (!Number.isSafeInteger(msg.message_thread_id ?? 0) || (msg.message_thread_id ?? 0) < 0) throw new HttpError(400, 'Invalid thread ID');
   const parts = msg.text.trim().split(/\s+/);
   const match = /^\/([a-z]+)(?:@([a-z0-9_]+))?$/i.exec(parts.shift());
   if (!match) return queueGitHubReply(env, msg, now);
   if (!allowedUser(env, msg.from.id) || (match[2] && match[2].toLowerCase() !== env.BOT_USERNAME.toLowerCase())) return;
-  const command = match[1].toLowerCase();
+  const name = match[1].toLowerCase();
+  const command = commandAliases.get(name) ?? name;
+  if (!privateChat && !COMMANDS.some((entry) => entry.command === command)) return;
   const id = `tg:${update.update_id}`;
   if (await env.DB.prepare('SELECT id FROM receipts WHERE id = ?').bind(id).first()) return;
   const token = crypto.randomUUID();
@@ -75,7 +80,6 @@ export async function handleTelegram(env, update, now, origin) {
   try {
     const options = parseOptions(parts);
     const args = options.args;
-    const privateChat = msg.chat.type === 'private';
     if (!privateChat && options.to !== undefined && options.to !== 'here') throw new TargetError('跨聊天管理请在 Bot 私聊中使用 --to，群内命令只管理当前群。');
     if (command === 'settings') {
       if (!privateChat) throw new TargetError('请在 Bot 私聊中发送 /settings 打开设置。');
@@ -113,9 +117,9 @@ export async function handleTelegram(env, update, now, origin) {
         removed = target.chat_id;
         text = `已停用：${targetLabel(target)}\n已清除该目标所有话题的订阅和待发通知，其他目标不受影响。已在发送中的消息可能仍会到达。`;
       }
-    } else if (['sub', 'subscribe', 'unsub', 'unsubscribe', 'events', 'list', 'status', 'retry'].includes(command)) {
-      const isSub = command === 'sub' || command === 'subscribe';
-      const isUnsub = command === 'unsub' || command === 'unsubscribe';
+    } else if (['sub', 'unsub', 'events', 'list', 'status', 'retry'].includes(command)) {
+      const isSub = command === 'sub';
+      const isUnsub = command === 'unsub';
       const needsRepo = isSub || isUnsub || command === 'events';
       const repo = needsRepo ? repoName(args.shift()) : null;
       if (needsRepo && !repo) throw new TargetError('仓库格式错误，请使用 owner/repo。');
