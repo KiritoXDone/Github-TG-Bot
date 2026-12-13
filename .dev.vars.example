@@ -3,8 +3,5 @@ TELEGRAM_WEBHOOK_SECRET="replace-with-random-hex-secret"
 GITHUB_WEBHOOK_SECRET="replace-with-a-different-random-hex-secret"
 ALLOWED_USER_IDS="123456789"
 BOT_USERNAME="your_bot_username"
-# Optional GitHub App credentials for posting Telegram replies as GitHub comments.
-# GITHUB_APP_ID="123456"
-# GITHUB_APP_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----"
 # Only used by the local setup script, not by the Worker.
 WORKER_URL="https://github-tg-bot.YOUR-SUBDOMAIN.workers.dev"

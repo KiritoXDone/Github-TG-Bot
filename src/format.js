@@ -1,4 +1,4 @@
-import { escapeMarkdown as md, quoteMarkdown, renderMarkdown, shouldCollapse } from './markdown.js';
+import { escapeMarkdown as md, quoteMarkdown, renderMarkdown } from './markdown.js';
 
 export const EVENTS = ['issues', 'pr', 'commits', 'release', 'comments', 'reviews', 'actions', 'stars', 'forks'];
 export const DEFAULT_EVENTS = ['issues', 'pr', 'commits', 'release'];
@@ -152,7 +152,7 @@ function pushMessages(header, commits, repoUrl) {
     const suffix = ` by ${profile ? href(author, profile) : md(author)}`;
     return { prefix, message, suffix, plain: `${shortId || 'commit'}: ${message} by ${author}` };
   });
-  const folded = commits.length > 5 || shouldCollapse(entries.map(entry => entry.plain).join('\n'));
+  const folded = commits.length > 5 || entries.map(entry => entry.plain).join('\n').length > 600;
   // Reserve page labels plus quote markers and a '>' for every complete line.
   const budget = MAX_MESSAGE - header.length - pageLabel(commits.length, commits.length).length - 3 - (folded ? 4 : 0);
   const pages = [];

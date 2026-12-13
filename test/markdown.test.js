@@ -95,14 +95,14 @@ test('keeps expandable details valid when closing tags are missing or long conte
   }
 });
 
-test('compact previews fold only above the visible character or nonempty line threshold', () => {
-  for (const count of [600, 601]) {
+test('compact previews fold only above 240 visible characters or three nonempty lines', () => {
+  for (const count of [240, 241]) {
     const result = render('x'.repeat(count), { compact: true });
-    assert.equal(result.startsWith('**>'), count > 600);
+    assert.equal(result.startsWith('**>'), count > 240);
   }
-  for (const count of [8, 9]) {
+  for (const count of [3, 4]) {
     const source = Array.from({ length: count }, (_, i) => `Line ${i}`).join('\n');
-    assert.equal(render(source, { compact: true }).startsWith('**>'), count > 8);
+    assert.equal(render(source, { compact: true }).startsWith('**>'), count > 3);
   }
   const link = `[short](https://example.com/${'a'.repeat(800)})`;
   assert.equal(render(link, { compact: true }), render(link), 'URL markup is not visible text length');
@@ -211,8 +211,8 @@ test('HTML previews collapse and truncate with balanced formatting, code and lin
     assert.doesNotMatch(result, /<\/?(?:div|h2|p|u|a)[\s>]/);
   }
   assert.equal(render('<b>' + 'x'.repeat(200) + '</b>', { maxText: 5 }), '*xxxxx*…');
-  for (const count of [8, 9]) {
+  for (const count of [3, 4]) {
     const paragraphs = Array.from({ length: count }, (_, i) => `<p>Line ${i}</p>`).join('');
-    assert.equal(render(paragraphs, { compact: true }).startsWith('**>'), count > 8);
+    assert.equal(render(paragraphs, { compact: true }).startsWith('**>'), count > 3);
   }
 });

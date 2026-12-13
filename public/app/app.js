@@ -1,6 +1,6 @@
 import { button, element as el } from './dom.js';
 import { manageTarget, subscriptionForm, targetForm } from './forms.js';
-import { heading, showPolicy, showSubscriptions, showTargets } from './views.js';
+import { heading, showSubscriptions, showTargets } from './views.js';
 
 const app = window.Telegram?.WebApp;
 const nav = document.querySelector('.tabs');
@@ -62,10 +62,6 @@ const actions = {
   addSubscription: targetId => subscriptionForm(snapshot, save, { targetId }),
   editSubscription: existing => subscriptionForm(snapshot, save, { existing }),
   filterBy: openSubscriptions,
-  savePolicy: async (revision, chatIds, userIds) => {
-    try { await save({ action: 'reply-policy', revision, chatIds, userIds }); }
-    catch (error) { reportError(error); }
-  },
 };
 
 function render() {
@@ -75,7 +71,6 @@ function render() {
   const children = {
     targets: () => showTargets(snapshot, actions),
     subscriptions: () => showSubscriptions(snapshot, actions, selected),
-    policy: () => showPolicy(snapshot, actions),
   }[view]();
   content.replaceChildren(...children);
 }

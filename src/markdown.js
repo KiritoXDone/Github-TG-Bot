@@ -8,9 +8,9 @@ const text = (value, escape = escapeMarkdown) => ({ value, escape });
 const wrap = (children, open = '', close = '') => ({ children, open, close });
 const prefix = (value, length) => value.slice(0, length).replace(/[\uD800-\uDBFF]$/, '');
 
-export function shouldCollapse(value) {
+function shouldCollapse(value) {
   const visible = value.trim();
-  return visible.length > 600 || visible.split('\n').filter(line => line.trim()).length > 8;
+  return visible.length > 240 || visible.split('\n').filter(line => line.trim()).length > 3;
 }
 
 // Prefix quote lines without inserting literal '>' into a fenced code block.

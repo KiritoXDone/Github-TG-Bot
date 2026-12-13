@@ -8,7 +8,7 @@
 
 ## 功能
 
-- 在 Bot 私聊发送 `/settings`，打开 Telegram Mini App 管理推送目标、仓库订阅、预发布开关和评论回写权限。
+- 在 Bot 私聊发送 `/settings`，打开 Telegram Mini App 管理推送目标、仓库订阅和预发布开关。
 - `/sub owner/repo` 订阅；个人、群聊、群话题、频道分别管理订阅及事件类型。
 - 私聊中使用 `--to me`、`--to @频道名`、`--to 群ID` 指定通知目标；无需修改 Cloudflare 配置。
 - `/targets` 查看通知目标，`/target add` 连接目标，`/target remove` 停用目标并清理其订阅。
@@ -18,13 +18,12 @@
 - Issue／PR 的 `labeled` / `unlabeled` 不推送。Issue、PR、评论和 Review 的编辑按完整内容去重，更新时间、操作人、标签、反应数变化不会重复推送；PR 同步单独比较 head SHA。真实修改（包括改回旧内容）、新提交、关闭／重开等状态变化仍正常通知；同一对象的创建事件即使使用不同投递 ID 也只通知一次。
 - 新 Release 仅由 `published` 触发，忽略同一次发布附带的 `created` / `released` / `prereleased`；按仓库、Release ID、发布时间去重，避免不同投递 ID 重复通知。编辑时比对名称、版本号、发布说明和预发布状态，内容相同不重复通知；发布伴随的无内容变更 `edited` 即使先到，也只建立基准，不额外推送。真实修改、删除和撤回仍会通知。
 - 消息入库后立即尝试发送；每分钟 Cron 重试限流、超时和临时错误。
-- 支持 Telegram 群话题；正文超过 600 字符或 8 个非空行时使用 MarkdownV2 可展开引用块，短消息直接展示。保留原文超链接和长正文截断保护。
+- 支持 Telegram 群话题；正文超过 240 字符或 3 个非空行时使用 MarkdownV2 可展开引用块，短消息直接展示。保留原文超链接和长正文截断保护。
 - Push 收到多少个 Commit 就展示多少个；超过 5 条或可见文字超过 600 字符时折叠列表，超长自动分页并按顺序投递，限流后从未发送的页继续。哈希及作者链接在折叠块内仍可点击。
 - 通知使用 GitHubBot 风格的 MarkdownV2 排版：首行是事件和对象链接，作者另起一行；Push 用提交数量链接到 Compare，每条提交显示短哈希、摘要和作者，作者可点击跳转 GitHub 主页（需事件提供关联账号）。Release、Issue、PR、评论、Review 正文渲染 Markdown 的标题、粗斜体、删除线、列表、引用、链接和代码，截断时保留完整格式和链接。
 - GitHub `<details><summary>…</summary>…</details>` 转为 Telegram 可展开引用块，summary 显示为粗体标题，内部正文继续解析 Markdown；带 `open` 时保持展开，嵌套折叠内容展平。
 - 正文支持 HTML 与 Markdown 混写：粗斜体、下划线、删除线、剧透、标题、段落、链接、列表、任务列表、引用和代码转为 Telegram 格式；HTML 表格转文字行，图片转说明链接。未知排版标签保留内部文字，注释、脚本、样式及隐藏内容省略。完整映射见 [文本模板](docs/message-templates.md#html-正文转换)。
 - Release 标题与版本号合并为一个链接；各类状态使用简洁英文描述，如 `New release`、`Merged pull request`、`Workflow succeeded`。Issue、PR、评论、Push 参考公开样例，其余事件沿用同一风格。
-- 可通过 [GitHub App](#可选在-telegram-回复-issue-和-pr) 把 Telegram 里的文字回复发布到对应的 Issue 或 PR。
 - 完整文案与通知格式见 [当前消息文本模板](docs/message-templates.md)。
 - `/status` 检查投递状态，`/retry` 重试失败消息。
 - 使用 Marked 解析 GitHub Markdown、htmlparser2 解析 HTML；测试先打包 Worker，再使用真实 workerd 和 D1 本地模拟器，Telegram 出站请求由测试拦截。
@@ -204,49 +203,23 @@ npm run telegram:setup
 
 关闭、重开或修改关闭原因时，GitHub 还可能发送 `issues.status_changed`。这些操作以 `closed` 或 `reopened` 投递为准；单独的状态更新仍会推送。同一聊天或话题同时订阅 `issues` 和 `comments` 时，同一条 Issue 评论只发一次。关闭时附带的评论会单独推送。[GitHub Issue 状态事件说明](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/issue-status-webhooks-and-workflows#status-changes-that-close-or-reopen-an-issue)
 
-## 可选：在 Telegram 回复 Issue 和 PR
-
-在 GitHub 的 **Settings → Developer settings → GitHub Apps** 创建 App，**Homepage URL** 可以填 Worker 地址。仓库权限为 **Issues** 和 **Pull requests** 启用 **Read and write**。如果继续用原来的仓库 Webhook 接收通知，创建 App 时可取消勾选 **Webhook Active**。把 App 安装到允许回写的仓库，然后记录 **App ID**，并生成一个 PEM 私钥。[创建 GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) · [生成私钥](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps#generating-private-keys)
-
-部署新版本时先应用 D1 迁移。将 App ID 和 PEM 配置为 Worker Secrets。
-
-```bash
-npm run db:remote
-npm run deploy
-npx wrangler secret put GITHUB_APP_ID
-npx wrangler secret put GITHUB_APP_PRIVATE_KEY < /path/to/github-app.private-key.pem
-```
-
-在 Bot 私聊发送 `/settings`，打开「评论回写」。勾选整个群，或填写允许回复的 Telegram 数字用户 ID。被勾选群中的成员可以在该群的所有话题回复，指定用户可以在已订阅的聊天中回复。两项满足任意一项即可。首次保存前默认允许 Bot 管理员回写；将两项清空并保存即可关闭回写。
-
-获得回写权限并已设置 Telegram 用户名的用户，可以直接对 Bot 的 Issue、PR 或普通评论通知使用「回复」。GitHub 会以 `App名称[bot]` 发布一条普通讨论评论，评论开头会标注回复者的 `tg@username`。Bot 会将发布成功的评论链接发回原聊天或话题，并过滤该评论对应的 `issue_comment.created` Webhook。其他评论事件按订阅设置推送。回复目标自通知发送起保留 30 天，升级前生成的通知缺少回复映射。
-
-如果 GitHub 限流，Worker 会延后重试。提交后如果 GitHub 没有明确返回结果，Bot 会提示先检查 GitHub，避免自动重发同一条评论。
-
 ## Telegram Mini App 设置
 
 在 Bot 私聊发送 `/settings`，然后点击「打开 Bot 设置」。
 
 - **推送目标**：添加或停用群聊、频道和私聊。关闭「接收预发布」只推送正式版，设置适用于该聊天所有话题的新通知。
 - **仓库订阅**：添加、筛选、修改事件或取消订阅。对开启话题的超级群，可指定话题 ID。
-- **评论回写**：按群聊或 Telegram 用户 ID 授权。回写仍要求发送者设置 Telegram 用户名，并且仓库已安装配置好的 GitHub App。
 
 Mini App 使用 Telegram 签名和 `ALLOWED_USER_IDS` 检查身份。修改群聊或频道目标及其订阅时，Bot 会重新检查 Telegram 管理员权限。设置保存在 D1。
 
 ### 从旧环境变量迁移
 
-曾通过 `RELEASE_STABLE_ONLY_CHAT_IDS` 或 `GITHUB_REPLY_CHAT_IDS` / `GITHUB_REPLY_USER_IDS` 配置的实例，先应用 D1 迁移 `0008`，再将实际名单写入 D1，最后部署新代码并删除原有变量。以下为示例 SQL，请仅执行对应于旧实例已有配置的语句，并替换所有示例 ID。
+曾通过 `RELEASE_STABLE_ONLY_CHAT_IDS` 配置的实例，可在应用 D1 迁移 `0008` 后将实际名单写入 D1，然后删除原有变量。请把示例中的 ID 替换为你的聊天 ID。
 
 ```sql
 INSERT INTO destination_release_preferences (chat_id, receive_prereleases)
 VALUES ('-1001234567890', 0) ON CONFLICT(chat_id) DO NOTHING;
-
-INSERT INTO github_reply_policy (id, revision, chat_ids, user_ids)
-VALUES (1, 'migration-0008', '["-1001234567891"]', '["123456789"]')
-ON CONFLICT(id) DO NOTHING;
 ```
-
-将没有设置的回写名单填写为 `[]`。如果两个回写变量都未设置，保留空表即可延续管理员默认权限。此后在 Mini App 修改日常设置。
 
 ## 投递行为和限制
 
@@ -273,13 +246,15 @@ npm run db:local
 npm run dev
 ```
 
-`npm test` 使用 workerd 的真实 Worker 环境和 D1 SQL，覆盖个人/群聊/频道隔离、频道发布权限、目标停用、旧订阅兼容、签名/权限拒绝、并发重复投递、429 重试、永久失败恢复及 GitHub App 评论回写。测试会拦截 Telegram 和 GitHub 出站请求，使用本地生成的 App 测试私钥。
+`npm test` 使用 workerd 的真实 Worker 环境和 D1 SQL，覆盖个人/群聊/频道隔离、频道发布权限、目标停用、旧订阅兼容、签名/权限拒绝、并发重复投递、429 重试、永久失败恢复及通知正文折叠。测试会拦截 Telegram 出站请求。
 
 `npm run check` 还会执行 Wrangler 部署 dry-run，不上传 Worker。GitHub Actions 在 push/PR 时运行同样的检查。
 
 源码结构：`src/index.js` 处理 Webhook 和 Cron；`src/bot.js` 处理命令；`src/targets.js` 解析通知目标并检查 Telegram 权限；`src/format.js` 格式化 GitHub 事件；`src/delivery.js` 发送与重试；`public/app/` 和 `src/mini-app.js` 实现 Telegram Mini App；`migrations/` 管理 D1 表结构。
 
 部署采用上述 Wrangler 命令。Secrets 不放进代码、Wrangler vars、GitHub Issues 或日志；本地 `.dev.vars` 也不要提交。版本升级时先查看新迁移，再运行 `npm run db:remote` 和 `npm run deploy`。
+
+从带有 GitHub 评论回写的版本升级时，请先部署新 Worker，再应用迁移 `0009` 清理回写数据。随后可以移除 Worker 的 `GITHUB_APP_ID` 和 `GITHUB_APP_PRIVATE_KEY`。
 
 ## 协议
 

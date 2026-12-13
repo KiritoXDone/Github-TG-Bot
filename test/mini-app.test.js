@@ -94,7 +94,7 @@ before(async () => {
 
 after(async () => { await mf?.dispose(); });
 beforeEach(async () => {
-  await db.batch(['destination_release_preferences', 'github_reply_policy', 'subscriptions', 'destinations', 'receipts', 'outbox']
+  await db.batch(['destination_release_preferences', 'subscriptions', 'destinations', 'receipts', 'outbox']
     .map(table => db.prepare(`DELETE FROM ${table}`)));
   deliveries = [];
   actorStatus = 'administrator';
@@ -109,7 +109,7 @@ test('only a Telegram-signed, current administrator can read or change settings'
   assert.equal((await api({ action: 'add-target', target: 'me' }, credentials(789))).status, 403);
   const clean = await successful();
   assert.deepEqual(clean.targets.map(target => target.chat_id), ['123']);
-  assert.deepEqual(clean.policy, { revision: null, chatIds: [], userIds: ['123', '456'] });
+  assert.deepEqual(Object.keys(clean).sort(), ['defaults', 'events', 'subscriptions', 'targets']);
 });
 
 test('Telegram command sends an HTTPS Mini App launcher only in private chat', async () => {
@@ -146,20 +146,6 @@ test('settings cover connections, target release preferences, topics and subscri
   const changed = await successful();
   assert.deepEqual(changed.subscriptions, []);
   assert.equal(changed.targets.find(target => target.chat_id === '-10011').enabled, 0);
-});
-
-test('reply policy accepts connected groups and numeric users, detects conflicting writes and can disable replies', async () => {
-  await successful({ action: 'add-target', target: '-10022' });
-  await successful({ action: 'add-target', target: '@news_test' });
-  assert.equal((await api({ action: 'reply-policy', revision: null, chatIds: ['-10011'], userIds: [] })).status, 400);
-  const policy = { action: 'reply-policy', revision: null, chatIds: ['-10022'], userIds: ['789', '789'] };
-  const writes = await Promise.all([api(policy), api(policy)]);
-  assert.deepEqual(writes.map(r => r.status).sort(), [200, 409]);
-  const { policy: saved } = await successful();
-  assert.deepEqual(saved.chatIds, ['-10022']);
-  assert.deepEqual(saved.userIds, ['789']);
-  await successful({ action: 'reply-policy', revision: saved.revision, chatIds: [], userIds: [] });
-  assert.deepEqual((await successful()).policy.userIds, []);
 });
 
 test('another bot administrator cannot read private targets and their subscriptions', async () => {

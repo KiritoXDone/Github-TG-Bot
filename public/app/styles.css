@@ -35,7 +35,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--page); color: var(--ink); }
-button, input, textarea, select { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .5; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -63,7 +63,7 @@ h2 { font-size: 1.3rem; line-height: 1.25; font-weight: 700; }
   z-index: 1;
   inset: auto 0 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: 0 max(var(--gutter), env(safe-area-inset-right), calc((100% - var(--pane)) / 2))
     var(--safe-bottom) max(var(--gutter), env(safe-area-inset-left), calc((100% - var(--pane)) / 2));
   border-top: 1px solid var(--line);
@@ -100,7 +100,7 @@ h2 { font-size: 1.3rem; line-height: 1.25; font-weight: 700; }
 .card-summary { padding: .63rem 0; }
 .summary-text { display: grid; gap: .24rem; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .summary-text strong, .target-name { font-size: 1.16rem; font-weight: 680; line-height: 1.25; }
-small, .muted, .section-note, .policy-help { color: var(--muted); font-size: .9rem; line-height: 1.45; }
+small, .muted { color: var(--muted); font-size: .9rem; line-height: 1.45; }
 small { display: block; }
 .chevron { display: flex; color: var(--muted); }
 .chevron .icon, .target-filter > .icon { width: 1.15rem; height: 1.15rem; }
@@ -168,8 +168,7 @@ small { display: block; }
 .repo-summary .button { padding-inline: .35rem; }
 .tags { display: flex; gap: .35rem; flex-wrap: wrap; margin-top: .55rem; }
 .tag { background: var(--control); color: var(--muted); border-radius: 1rem; padding: .22rem .55rem; font-size: .76rem; line-height: 1.35; }
-.section-note { margin: -.55rem .35rem .4rem; font-size: 1rem; }
-select, input:not([type="checkbox"]), textarea {
+select, input:not([type="checkbox"]) {
   width: 100%;
   min-height: 44px;
   border: 1px solid transparent;
@@ -178,7 +177,6 @@ select, input:not([type="checkbox"]), textarea {
   background: var(--control);
   font-size: 1rem;
 }
-textarea { resize: vertical; }
 .target-filter { position: relative; color: var(--muted); }
 .target-filter select {
   appearance: none;
@@ -190,19 +188,9 @@ textarea { resize: vertical; }
   font-weight: 600;
 }
 .target-filter > .icon { position: absolute; inset: 50% 1rem auto auto; transform: translateY(-50%); pointer-events: none; }
-.policy-form { display: grid; gap: 1.45rem; }
 fieldset { min-width: 0; margin: 0; border: 0; padding: 0; }
-.group-label { display: block; padding: 0; margin: 0 .35rem .6rem; color: var(--muted); font-size: .9rem; font-weight: 550; }
 .choice { display: flex; align-items: center; min-height: 44px; gap: .65rem; line-height: 1.3; overflow-wrap: anywhere; }
 .choice input { flex: 0 0 auto; width: 1.13rem; height: 1.13rem; margin: 0; accent-color: var(--accent); }
-.choices > .choice { min-height: 3.5rem; margin-inline: .9rem; font-weight: 650; }
-.choices > .choice + .choice { border-top: 1px solid var(--line); }
-.choices .choice span { flex: 1; min-width: 0; }
-.user-field { padding: .72rem; }
-.user-field textarea { min-height: 7.4rem; border: 1px solid var(--line); }
-.user-field small { margin: .38rem .2rem .1rem; }
-.policy-form > .primary { min-height: 3rem; font-size: 1rem; }
-.policy-help { margin-top: -.85rem; text-align: center; font-size: .8rem; }
 .stack { display: grid; gap: .85rem; }
 .field { display: grid; gap: .42rem; color: var(--ink); font-size: .9rem; font-weight: 650; }
 .field input, .field select { font-weight: 450; }

@@ -1,5 +1,4 @@
 import { DEFAULT_EVENTS, EVENTS, clip, repoName } from './format.js';
-import { queueGitHubReply } from './replies.js';
 import { allowedUser, HttpError } from './security.js';
 import { receiptStatements } from './storage.js';
 import { parseOptions, registerTarget, replyDestination, requireConnected, resolveTarget, targetLabel, TargetError, threadFor } from './targets.js';
@@ -31,7 +30,7 @@ const HELP = `GitHub → Telegram
 默认发到当前私聊/群聊/话题。
 在私聊中添加 --to me、--to @频道名、--to -100群ID 指定目标。
 群话题加 --topic 话题ID。
-/settings — 私聊打开设置，管理目标、订阅和回写权限
+/settings — 私聊打开设置，管理推送目标和订阅
 /targets — 私聊查看所有目标
 /target add @频道名 — 连接频道
 /target add here — 在当前群连接
@@ -63,7 +62,7 @@ export async function handleTelegram(env, update, now, origin) {
   if (!Number.isSafeInteger(msg.message_thread_id ?? 0) || (msg.message_thread_id ?? 0) < 0) throw new HttpError(400, 'Invalid thread ID');
   const parts = msg.text.trim().split(/\s+/);
   const match = /^\/([a-z]+)(?:@([a-z0-9_]+))?$/i.exec(parts.shift());
-  if (!match) return queueGitHubReply(env, msg, now);
+  if (!match) return;
   if (!allowedUser(env, msg.from.id) || (match[2] && match[2].toLowerCase() !== env.BOT_USERNAME.toLowerCase())) return;
   const name = match[1].toLowerCase();
   const command = commandAliases.get(name) ?? name;
@@ -85,7 +84,7 @@ export async function handleTelegram(env, update, now, origin) {
       if (!privateChat) throw new TargetError('请在 Bot 私聊中发送 /settings 打开设置。');
       const url = new URL('/app/', origin);
       if (url.protocol !== 'https:') throw new TargetError('设置页面需要通过 HTTPS 打开。');
-      text = '管理推送目标、仓库订阅和评论回写。';
+      text = '管理推送目标和仓库订阅。';
       replyMarkup = JSON.stringify({ inline_keyboard: [[{ text: '打开 Bot 设置', web_app: { url: url.href } }]] });
     } else if (command === 'targets') {
       if (!privateChat) throw new TargetError('请在 Bot 私聊中发送 /targets 查看所有通知目标。');

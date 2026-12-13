@@ -148,7 +148,7 @@ test('collapses pushes above five commits or a long visible summary without losi
 });
 
 test('long issue, PR, release, comment and review bodies collapse while subjects remain clickable', () => {
-  const body = '**Changes**\n\n' + Array.from({ length: 10 }, (_, i) => `- Fix ${i} with [details](https://example.com/fix/${i})`).join('\n');
+  const body = '**Changes**\n\n' + Array.from({ length: 4 }, (_, i) => `- Fix ${i} with [details](https://example.com/fix/${i})`).join('\n');
   const target = `${repository.html_url}/issues/1`;
   const cases = [
     ['issues', { issue: { number: 1, html_url: target, body } }],
@@ -161,7 +161,7 @@ test('long issue, PR, release, comment and review bodies collapse while subjects
     const message = formatEvent(type, payload(data)).messages[0];
     assert.ok(message.split('\n')[0].includes(`](${target})`));
     assert.ok(message.includes('\n\n**>*Changes*'), type);
-    assert.ok(message.includes('[details](https://example.com/fix/9)'), type);
+    assert.ok(message.includes('[details](https://example.com/fix/3)'), type);
     assert.ok(message.endsWith('||'), type);
     assert.ok(message.length <= 3900);
   }
